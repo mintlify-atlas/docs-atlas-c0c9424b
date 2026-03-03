@@ -1,0 +1,246 @@
+---
+title: "Stripe Integration"
+description: "Accept payments and manage subscriptions with Stripe and Stack Auth"
+---
+
+Stack Auth provides built-in integration with Stripe for handling payments, subscriptions, and billing for your application.
+
+## Overview
+
+The Stack Auth Stripe integration enables:
+- One-time payments and purchases
+- Subscription management
+- Automatic webhook handling
+- Payment receipt emails
+- Payment failure notifications
+- Chargeback monitoring
+
+## Setup
+
+<Steps>
+<Step title="Configure Stripe in Stack Dashboard">
+  In your Stack Auth dashboard, navigate to the Stripe integration settings and connect your Stripe account.
+</Step>
+
+<Step title="Set up webhooks">
+  Stack Auth automatically handles Stripe webhooks at:
+
+  ```
+  https://api.stack-auth.com/api/latest/integrations/stripe/webhooks
+  ```
+
+  Configure this webhook URL in your Stripe Dashboard under **Developers > Webhooks**.
+</Step>
+
+<Step title="Configure environment variables">
+  Add your Stripe keys to your environment:
+
+  ```bash
+  STRIPE_SECRET_KEY=sk_test_...
+  NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...
+  STACK_STRIPE_WEBHOOK_SECRET=whsec_...
+  ```
+</Step>
+</Steps>
+
+## Subscription Management
+
+### Creating subscriptions
+
+Stack Auth automatically syncs Stripe subscriptions with your user and team data:
+
+```ts
+import { stackServerApp } from "@/stack";
+
+const user = await stackServerApp.getUser();
+
+// Subscriptions are automatically synced from Stripe
+const subscriptions = await user.getSubscriptions();
+```
+
+### Webhook events handled
+
+Stack Auth automatically processes the following Stripe webhook events:
+
+- `checkout.session.completed`
+- `customer.subscription.created`
+- `customer.subscription.updated`
+- `customer.subscription.deleted`
+- `invoice.paid`
+- `invoice.payment_failed`
+- `payment_intent.succeeded`
+- `payment_intent.payment_failed`
+- `charge.dispute.created` (chargeback notifications)
+
+## One-Time Payments
+
+### Setting up a payment intent
+
+Create a payment intent with Stack Auth metadata:
+
+```ts
+import Stripe from 'stripe';
+
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
+
+const paymentIntent = await stripe.paymentIntents.create({
+  amount: 2000, // $20.00
+  currency: 'usd',
+  metadata: {
+    purchaseKind: 'ONE_TIME',
+    customerId: user.id,
+    customerType: 'user', // or 'team'
+    productId: 'your-product-id',
+    priceId: 'your-price-id',
+    purchaseQuantity: '1',
+  },
+});
+```
+
+### Metadata fields
+
+- `purchaseKind`: Set to `ONE_TIME` for one-time purchases
+- `customerId`: The Stack Auth user ID or team ID
+- `customerType`: Either `user`, `team`, or `custom`
+- `productId`: Your product identifier
+- `priceId`: Your price identifier
+- `purchaseQuantity`: Number of items purchased
+
+## Payment Notifications
+
+### Receipt emails
+
+Stack Auth automatically sends payment receipt emails when:
+- A payment is successful (`payment_intent.succeeded`)
+- An invoice is paid (`invoice.payment_succeeded`)
+
+Receipt emails include:
+- Product name and quantity
+- Amount paid
+- Receipt link (if available)
+
+### Failure emails
+
+Payment failure emails are sent when:
+- A payment fails (`payment_intent.payment_failed`)
+- An invoice becomes uncollectible (`invoice.payment_failed`)
+
+Failure emails include:
+- Product name
+- Amount due
+- Failure reason
+- Invoice link (if available)
+
+## Customer Types
+
+### User payments
+
+For individual user payments:
+
+```ts
+metadata: {
+  customerId: user.id,
+  customerType: 'user',
+}
+```
+
+Receipt emails are sent to the user's primary email.
+
+### Team payments
+
+For team subscriptions or purchases:
+
+```ts
+metadata: {
+  customerId: team.id,
+  customerType: 'team',
+}
+```
+
+Receipt emails are sent to all team administrators.
+
+### Custom payments
+
+For custom payment flows:
+
+```ts
+metadata: {
+  customerId: 'custom-id',
+  customerType: 'custom',
+}
+```
+
+No automatic emails are sent for custom payment types.
+
+## Chargeback Monitoring
+
+Stack Auth monitors chargebacks through the `charge.dispute.created` webhook event. When a chargeback occurs, Stack Auth can send notifications to your configured monitoring channels.
+
+## Example: Payment Flow
+
+Here's a complete example of implementing a payment flow:
+
+```tsx
+'use client';
+
+import { useUser } from '@stackframe/stack';
+import { loadStripe } from '@stripe/stripe-js';
+import { useState } from 'react';
+
+const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!);
+
+export default function CheckoutButton() {
+  const user = useUser();
+  const [loading, setLoading] = useState(false);
+
+  const handleCheckout = async () => {
+    setLoading(true);
+
+    // Create payment intent on your server
+    const response = await fetch('/api/create-payment-intent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        productId: 'prod_123',
+        amount: 2000,
+      }),
+    });
+
+    const { clientSecret } = await response.json();
+
+    const stripe = await stripePromise;
+    if (!stripe) return;
+
+    // Confirm payment
+    const { error } = await stripe.confirmCardPayment(clientSecret, {
+      payment_method: {
+        card: cardElement,
+        billing_details: {
+          email: user?.primaryEmail,
+        },
+      },
+    });
+
+    if (error) {
+      console.error(error);
+    } else {
+      // Payment successful - Stack Auth will handle the webhook
+      console.log('Payment successful!');
+    }
+
+    setLoading(false);
+  };
+
+  return (
+    <button onClick={handleCheckout} disabled={loading}>
+      {loading ? 'Processing...' : 'Pay Now'}
+    </button>
+  );
+}
+```
+
+## Resources
+
+- [Stripe Documentation](https://stripe.com/docs)
+- [Stripe Webhooks Guide](https://stripe.com/docs/webhooks)
+- [Stack Auth Payments Documentation](https://docs.stack-auth.com)

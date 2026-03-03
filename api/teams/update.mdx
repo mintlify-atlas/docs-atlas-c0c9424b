@@ -1,0 +1,345 @@
+---
+title: Update Team
+description: Modify team attributes and metadata
+---
+
+# Update Team
+
+Update an existing team's attributes and metadata.
+
+## Endpoint
+
+```
+PATCH /api/v1/teams/{team_id}
+```
+
+## Authentication
+
+**Required:** 
+- Client API (if user has `$update_team` permission)
+- Server API or Admin API (unrestricted)
+
+## Path Parameters
+
+<ParamField path="team_id" type="string" required>
+  Unique identifier of the team to update
+</ParamField>
+
+## Request Body
+
+All fields are optional. Only include fields you want to update.
+
+<ParamField body="display_name" type="string">
+  Team's display name
+</ParamField>
+
+<ParamField body="profile_image_url" type="string | null">
+  URL or base64 encoded image. Set to `null` to remove.
+</ParamField>
+
+<ParamField body="client_metadata" type="object | null">
+  Custom metadata readable and writable by client
+</ParamField>
+
+<ParamField body="client_read_only_metadata" type="object | null">
+  Custom metadata readable by client, writable only by server (Server/Admin API only)
+</ParamField>
+
+<ParamField body="server_metadata" type="object | null">
+  Custom metadata only accessible by server (Server/Admin API only)
+</ParamField>
+
+## Response
+
+Returns the updated team object.
+
+<ResponseField name="id" type="string">
+  Team identifier
+</ResponseField>
+
+<ResponseField name="display_name" type="string">
+  Updated display name
+</ResponseField>
+
+<ResponseField name="profile_image_url" type="string | null">
+  Updated profile image URL
+</ResponseField>
+
+<ResponseField name="created_at_millis" type="number">
+  Original creation timestamp
+</ResponseField>
+
+<ResponseField name="client_metadata" type="object">
+  Updated client metadata
+</ResponseField>
+
+<ResponseField name="client_read_only_metadata" type="object">
+  Updated client read-only metadata
+</ResponseField>
+
+<ResponseField name="server_metadata" type="object">
+  Updated server metadata
+</ResponseField>
+
+## Example Request (Client)
+
+```bash
+curl -X PATCH https://api.stack-auth.com/api/v1/teams/cce084a3-28b7-418e-913e-c8ee6d802ea4 \
+  -H "Content-Type: application/json" \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Publishable-Client-Key: your_publishable_key" \
+  -H "X-Stack-Access-Type: client" \
+  -H "X-Stack-Access-Token: user_access_token" \
+  -d '{
+    "display_name": "Engineering Team (Updated)",
+    "client_metadata": {
+      "description": "Core product engineering team",
+      "color": "#6366F1"
+    }
+  }'
+```
+
+## Example Request (Server)
+
+```bash
+curl -X PATCH https://api.stack-auth.com/api/v1/teams/cce084a3-28b7-418e-913e-c8ee6d802ea4 \
+  -H "Content-Type: application/json" \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Secret-Server-Key: your_secret_key" \
+  -H "X-Stack-Access-Type: server" \
+  -d '{
+    "display_name": "Engineering Team",
+    "server_metadata": {
+      "billing_plan": "enterprise",
+      "seats": 50,
+      "renewal_date": "2025-12-31"
+    }
+  }'
+```
+
+## Example Response
+
+```json
+{
+  "id": "cce084a3-28b7-418e-913e-c8ee6d802ea4",
+  "display_name": "Engineering Team (Updated)",
+  "profile_image_url": "https://cdn.stack-auth.com/teams/team123.png",
+  "created_at_millis": 1704067200000,
+  "client_metadata": {
+    "description": "Core product engineering team",
+    "color": "#6366F1"
+  },
+  "client_read_only_metadata": {
+    "created_by": "admin@example.com"
+  },
+  "server_metadata": {
+    "billing_plan": "enterprise",
+    "seats": 50,
+    "renewal_date": "2025-12-31"
+  }
+}
+```
+
+## Error Responses
+
+### 403 Forbidden
+
+**Missing Permission**
+
+```json
+{
+  "code": "INSUFFICIENT_PERMISSIONS",
+  "message": "You do not have permission to update this team. Required permission: $update_team"
+}
+```
+
+**Not a Team Member**
+
+```json
+{
+  "code": "TEAM_MEMBERSHIP_REQUIRED",
+  "message": "You must be a member of this team"
+}
+```
+
+### 404 Not Found
+
+**Team Not Found**
+
+```json
+{
+  "code": "TEAM_NOT_FOUND",
+  "message": "Team not found"
+}
+```
+
+### 400 Bad Request
+
+**Invalid Profile Image**
+
+```json
+{
+  "code": "BAD_REQUEST",
+  "message": "Invalid profile image URL or base64 data"
+}
+```
+
+## Permission Requirements
+
+### Client API
+
+User must have `$update_team` permission for the team. This permission is:
+
+- Automatically granted to team creators
+- Can be granted to other members via permissions API
+- Recursive through team permission inheritance
+
+### Server/Admin API
+
+No permission checks. Full access to all teams.
+
+## Field Restrictions
+
+Client API restrictions:
+
+| Field | Client | Server | Admin |
+|-------|--------|--------|-------|
+| `display_name` | ✓ | ✓ | ✓ |
+| `profile_image_url` | ✓ | ✓ | ✓ |
+| `client_metadata` | ✓ | ✓ | ✓ |
+| `client_read_only_metadata` | ✗ | ✓ | ✓ |
+| `server_metadata` | ✗ | ✓ | ✓ |
+
+## Metadata Updates
+
+### Full Replace
+
+Replaces entire metadata object:
+
+```json
+{
+  "client_metadata": {
+    "new_key": "new_value"
+  }
+}
+```
+
+All previous metadata is removed.
+
+### Partial Update (Recommended)
+
+Use dot notation for nested updates:
+
+```json
+{
+  "client_metadata.settings.theme": "dark",
+  "client_metadata.new_field": "value"
+}
+```
+
+Merges with existing metadata without overwriting unrelated keys.
+
+## Profile Images
+
+Supported formats:
+
+1. **URL**: `https://example.com/logo.png`
+2. **Base64**: `data:image/png;base64,iVBORw0KGgo...`
+3. **Remove**: `null`
+
+**Image Requirements**:
+- Max size: 5MB
+- Formats: JPEG, PNG, GIF, WebP
+- Recommended: Square, 400x400px+
+
+Base64 images are uploaded to CDN automatically.
+
+### Client API Image Validation
+
+Client API enforces strict image validation:
+- Must be valid base64 with proper data URI format
+- Image format must be detectable
+- File size limits enforced
+
+Server API has relaxed validation for flexibility.
+
+## Webhooks
+
+Updating a team triggers the `team.updated` webhook event:
+
+```json
+{
+  "event": "team.updated",
+  "data": {
+    "id": "cce084a3-28b7-418e-913e-c8ee6d802ea4",
+    "display_name": "Engineering Team (Updated)",
+    "updated_at": "2024-01-03T12:00:00Z"
+  }
+}
+```
+
+## Common Use Cases
+
+### Update Team Settings
+
+```json
+{
+  "client_metadata": {
+    "settings": {
+      "default_view": "kanban",
+      "notifications_enabled": true
+    }
+  }
+}
+```
+
+### Rebrand Team
+
+```json
+{
+  "display_name": "New Team Name",
+  "profile_image_url": "data:image/png;base64,...",
+  "client_metadata": {
+    "color": "#FF5733"
+  }
+}
+```
+
+### Update Billing Info (Server)
+
+```json
+{
+  "server_metadata": {
+    "stripe_customer_id": "cus_xyz789",
+    "subscription_status": "active",
+    "plan": "enterprise"
+  }
+}
+```
+
+### Track Team Stats
+
+```json
+{
+  "client_read_only_metadata": {
+    "member_count": 25,
+    "project_count": 12,
+    "last_activity": "2024-01-03T12:00:00Z"
+  }
+}
+```
+
+## Best Practices
+
+1. **Partial Updates**: Use dot notation to avoid overwriting unrelated data
+2. **Validate Images**: Check image format/size before upload
+3. **Permission Checks**: Verify user has `$update_team` permission
+4. **Audit Logging**: Track changes in `server_metadata`
+5. **Client Limits**: Restrict sensitive fields to Server API
+
+## Related Endpoints
+
+- [Get Team](/api/teams/get) - Retrieve current team data
+- [Create Team](/api/teams/create) - Create new team
+- [Delete Team](/api/teams/delete) - Remove team
+- [Grant Permission](/api/permissions/grant) - Give users `$update_team` permission

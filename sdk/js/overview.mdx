@@ -1,0 +1,352 @@
+---
+title: JavaScript SDK Overview
+description: Stack Auth's vanilla JavaScript SDK for non-React applications
+---
+
+Stack Auth's JavaScript SDK provides authentication capabilities for vanilla JavaScript, Vue, Svelte, Angular, and other non-React frameworks.
+
+## Installation
+
+```bash
+npm install @stackframe/js
+```
+
+## Quick Start
+
+### 1. Initialize Stack Client
+
+```javascript
+import { StackClientApp } from '@stackframe/js';
+
+const stackApp = new StackClientApp({
+  tokenStore: 'cookie',
+});
+```
+
+### 2. Check Authentication Status
+
+```javascript
+const user = await stackApp.getUser();
+
+if (user) {
+  console.log('Signed in as:', user.displayName);
+} else {
+  console.log('Not signed in');
+}
+```
+
+### 3. Sign In with OAuth
+
+```javascript
+await stackApp.signInWithOAuth('google');
+```
+
+### 4. Sign In with Credentials
+
+```javascript
+const result = await stackApp.signInWithCredential({
+  email: 'user@example.com',
+  password: 'password123',
+});
+
+if (result.status === 'ok') {
+  console.log('Signed in successfully!');
+} else {
+  console.error('Sign in failed:', result.error);
+}
+```
+
+## Core Concepts
+
+### StackClientApp
+
+The main class for client-side authentication:
+
+```javascript
+import { StackClientApp } from '@stackframe/js';
+
+const stackApp = new StackClientApp({
+  projectId: 'your_project_id',
+  publishableClientKey: 'your_publishable_key',
+  tokenStore: 'cookie',
+  urls: {
+    signIn: '/auth/signin',
+    signUp: '/auth/signup',
+    afterSignIn: '/dashboard',
+  },
+});
+```
+
+### Token Storage Options
+
+<ParamField path="tokenStore" type="string" required>
+  Where to store authentication tokens:
+  - `'cookie'` - HTTP cookies (recommended)
+  - `'localStorage'` - Browser local storage
+  - `'sessionStorage'` - Browser session storage
+  - `'memory'` - Memory only (lost on refresh)
+</ParamField>
+
+## Authentication Methods
+
+### OAuth Sign In
+
+```javascript
+// Redirect to OAuth provider
+await stackApp.signInWithOAuth('google');
+
+// With custom return URL
+await stackApp.signInWithOAuth('github', {
+  returnTo: '/dashboard',
+});
+```
+
+### Email & Password
+
+**Sign Up:**
+
+```javascript
+const result = await stackApp.signUpWithCredential({
+  email: 'user@example.com',
+  password: 'secure_password',
+});
+
+if (result.status === 'ok') {
+  console.log('Account created!');
+}
+```
+
+**Sign In:**
+
+```javascript
+const result = await stackApp.signInWithCredential({
+  email: 'user@example.com',
+  password: 'secure_password',
+});
+
+if (result.status === 'ok') {
+  console.log('Signed in!');
+}
+```
+
+### Magic Link
+
+**Send Magic Link:**
+
+```javascript
+const result = await stackApp.sendMagicLinkEmail('user@example.com');
+
+if (result.status === 'ok') {
+  console.log('Magic link sent!');
+}
+```
+
+**Sign In with Magic Link:**
+
+```javascript
+const code = new URLSearchParams(window.location.search).get('code');
+
+const result = await stackApp.signInWithMagicLink(code);
+
+if (result.status === 'ok') {
+  console.log('Signed in!');
+}
+```
+
+## User Management
+
+### Get Current User
+
+```javascript
+const user = await stackApp.getUser();
+
+if (user) {
+  console.log('User ID:', user.id);
+  console.log('Display Name:', user.displayName);
+  console.log('Email:', user.primaryEmail);
+}
+```
+
+### Update User
+
+```javascript
+const user = await stackApp.getUser();
+
+if (user) {
+  await user.update({
+    displayName: 'New Name',
+  });
+}
+```
+
+### Sign Out
+
+```javascript
+const user = await stackApp.getUser();
+
+if (user) {
+  await user.signOut();
+  console.log('Signed out!');
+}
+```
+
+### Delete Account
+
+```javascript
+const user = await stackApp.getUser();
+
+if (user) {
+  await user.delete();
+  console.log('Account deleted!');
+}
+```
+
+## Framework Integration
+
+### Vue.js
+
+```vue
+<template>
+  <div>
+    <div v-if="user">
+      <h1>Welcome, {{ user.displayName }}!</h1>
+      <button @click="signOut">Sign Out</button>
+    </div>
+    <div v-else>
+      <button @click="signIn">Sign In</button>
+    </div>
+  </div>
+</template>
+
+<script>
+import { ref, onMounted } from 'vue';
+import { stackApp } from './stack';
+
+export default {
+  setup() {
+    const user = ref(null);
+    
+    onMounted(async () => {
+      user.value = await stackApp.getUser();
+    });
+    
+    const signIn = async () => {
+      await stackApp.redirectToSignIn();
+    };
+    
+    const signOut = async () => {
+      await user.value.signOut();
+      user.value = null;
+    };
+    
+    return { user, signIn, signOut };
+  },
+};
+</script>
+```
+
+### Svelte
+
+```svelte
+<script>
+  import { onMount } from 'svelte';
+  import { stackApp } from './stack';
+  
+  let user = null;
+  
+  onMount(async () => {
+    user = await stackApp.getUser();
+  });
+  
+  async function signIn() {
+    await stackApp.redirectToSignIn();
+  }
+  
+  async function signOut() {
+    await user.signOut();
+    user = null;
+  }
+</script>
+
+{#if user}
+  <h1>Welcome, {user.displayName}!</h1>
+  <button on:click={signOut}>Sign Out</button>
+{:else}
+  <button on:click={signIn}>Sign In</button>
+{/if}
+```
+
+### Angular
+
+```typescript
+import { Component, OnInit } from '@angular/core';
+import { stackApp } from './stack';
+
+@Component({
+  selector: 'app-profile',
+  template: `
+    <div *ngIf="user">
+      <h1>Welcome, {{ user.displayName }}!</h1>
+      <button (click)="signOut()">Sign Out</button>
+    </div>
+    <div *ngIf="!user">
+      <button (click)="signIn()">Sign In</button>
+    </div>
+  `,
+})
+export class ProfileComponent implements OnInit {
+  user: any = null;
+  
+  async ngOnInit() {
+    this.user = await stackApp.getUser();
+  }
+  
+  async signIn() {
+    await stackApp.redirectToSignIn();
+  }
+  
+  async signOut() {
+    await this.user.signOut();
+    this.user = null;
+  }
+}
+```
+
+## Environment Variables
+
+Stack Auth reads configuration from environment variables:
+
+```bash
+VITE_STACK_PROJECT_ID=your_project_id
+VITE_STACK_PUBLISHABLE_CLIENT_KEY=your_publishable_key
+```
+
+For other frameworks, adjust the prefix according to your build tool:
+- Create React App: `REACT_APP_`
+- Vite: `VITE_`
+- Next.js: `NEXT_PUBLIC_`
+
+## TypeScript Support
+
+Stack Auth includes TypeScript definitions:
+
+```typescript
+import { StackClientApp, CurrentUser } from '@stackframe/js';
+
+const stackApp = new StackClientApp({
+  tokenStore: 'cookie',
+});
+
+const user: CurrentUser | null = await stackApp.getUser();
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Client API" icon="browser" href="/sdk/js/client">
+    Learn about StackClientApp configuration
+  </Card>
+  <Card title="Methods Reference" icon="code" href="/sdk/js/methods">
+    Explore all available methods
+  </Card>
+</CardGroup>

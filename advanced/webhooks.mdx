@@ -1,0 +1,113 @@
+---
+title: Webhooks
+description: Configure webhooks to receive real-time notifications about events in your Stack Auth project
+---
+
+## Overview
+
+Stack Auth uses [Svix](https://www.svix.com/) to deliver webhooks reliably. Webhooks notify your application about important events like user creation, team updates, and permission changes.
+
+## Configuration
+
+Webhooks are configured using environment variables:
+
+```bash
+STACK_SVIX_API_KEY=your_svix_api_key
+STACK_SVIX_SERVER_URL=https://api.svix.com  # Optional: defaults to Svix production
+```
+
+## Available Webhook Events
+
+Stack Auth sends webhooks for the following events:
+
+### User Events
+- `user.created` - Triggered when a new user signs up
+- `user.updated` - Triggered when user data is modified
+- `user.deleted` - Triggered when a user is deleted
+
+### Team Events
+- `team.created` - Triggered when a new team is created
+- `team.updated` - Triggered when team data is modified
+- `team.deleted` - Triggered when a team is deleted
+
+### Team Membership Events
+- `team_membership.created` - Triggered when a user joins a team
+- `team_membership.deleted` - Triggered when a user leaves a team
+
+### Permission Events
+- `team_permission.created` - Triggered when a team permission is granted
+- `team_permission.deleted` - Triggered when a team permission is revoked
+- `project_permission.created` - Triggered when a project permission is granted
+- `project_permission.deleted` - Triggered when a project permission is revoked
+
+## Webhook Payload Structure
+
+All webhooks follow this structure:
+
+```json
+{
+  "type": "user.created",
+  "data": {
+    // Event-specific data
+  }
+}
+```
+
+## Implementation Details
+
+Webhooks are automatically created per project using Svix applications. Stack Auth:
+
+1. Creates or retrieves a Svix application with your project ID
+2. Sends events with automatic retry logic (5 attempts with exponential backoff)
+3. Handles rate limiting automatically
+
+## Example: Receiving Webhooks
+
+```typescript
+import { Webhook } from 'svix';
+
+export async function POST(req: Request) {
+  const payload = await req.text();
+  const headers = req.headers;
+  
+  const wh = new Webhook(process.env.SVIX_WEBHOOK_SECRET!);
+  
+  try {
+    const event = wh.verify(payload, {
+      'svix-id': headers.get('svix-id')!,
+      'svix-timestamp': headers.get('svix-timestamp')!,
+      'svix-signature': headers.get('svix-signature')!,
+    });
+    
+    // Handle the webhook event
+    switch (event.type) {
+      case 'user.created':
+        console.log('New user:', event.data);
+        break;
+      case 'team.updated':
+        console.log('Team updated:', event.data);
+        break;
+    }
+    
+    return new Response('OK', { status: 200 });
+  } catch (err) {
+    return new Response('Invalid signature', { status: 400 });
+  }
+}
+```
+
+## Best Practices
+
+- **Always verify webhook signatures** using the Svix SDK to ensure authenticity
+- **Handle webhooks idempotently** - you may receive the same event multiple times
+- **Respond quickly** - Process webhooks asynchronously and return a 200 response immediately
+- **Monitor webhook failures** in the Svix dashboard
+
+## Troubleshooting
+
+If webhooks aren't being delivered:
+
+1. Check that `STACK_SVIX_API_KEY` is correctly configured
+2. Verify your endpoint is publicly accessible
+3. Ensure your endpoint responds with 2xx status codes
+4. Check the Svix dashboard for delivery attempts and errors

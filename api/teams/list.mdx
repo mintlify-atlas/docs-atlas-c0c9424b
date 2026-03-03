@@ -1,0 +1,191 @@
+---
+title: List Teams
+description: Retrieve all teams with optional filtering by user membership
+---
+
+# List Teams
+
+Get a list of all teams in your project. Optionally filter by user membership.
+
+## Endpoint
+
+```
+GET /api/v1/teams
+```
+
+## Authentication
+
+**Required:** 
+- Client API (only returns teams current user is member of)
+- Server API or Admin API (can list all teams)
+
+## Query Parameters
+
+<ParamField query="user_id" type="string">
+  Filter for teams that the specified user is a member of. Client API must use `me`.
+</ParamField>
+
+## Response
+
+<ResponseField name="items" type="array">
+  Array of team objects
+</ResponseField>
+
+<ResponseField name="is_paginated" type="boolean">
+  Always `false` (pagination not yet implemented)
+</ResponseField>
+
+### Team Object
+
+<ResponseField name="id" type="string">
+  Unique identifier for the team
+</ResponseField>
+
+<ResponseField name="display_name" type="string">
+  Team's display name
+</ResponseField>
+
+<ResponseField name="profile_image_url" type="string | null">
+  URL to team's profile image
+</ResponseField>
+
+<ResponseField name="created_at_millis" type="number">
+  Timestamp when team was created (milliseconds since epoch)
+</ResponseField>
+
+<ResponseField name="client_metadata" type="object">
+  Custom metadata readable and writable by client
+</ResponseField>
+
+<ResponseField name="client_read_only_metadata" type="object">
+  Custom metadata readable by client, writable only by server
+</ResponseField>
+
+<ResponseField name="server_metadata" type="object">
+  Custom metadata only accessible by server
+</ResponseField>
+
+## Example Request (Client)
+
+```bash
+curl -X GET "https://api.stack-auth.com/api/v1/teams?user_id=me" \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Publishable-Client-Key: your_publishable_key" \
+  -H "X-Stack-Access-Type: client" \
+  -H "X-Stack-Access-Token: user_access_token"
+```
+
+## Example Request (Server)
+
+```bash
+curl -X GET https://api.stack-auth.com/api/v1/teams \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Secret-Server-Key: your_secret_key" \
+  -H "X-Stack-Access-Type: server"
+```
+
+## Example Response
+
+```json
+{
+  "items": [
+    {
+      "id": "cce084a3-28b7-418e-913e-c8ee6d802ea4",
+      "display_name": "Engineering Team",
+      "profile_image_url": "https://cdn.stack-auth.com/teams/team123.png",
+      "created_at_millis": 1704067200000,
+      "client_metadata": {
+        "department": "engineering",
+        "color": "#3B82F6"
+      },
+      "client_read_only_metadata": {
+        "created_by": "admin@example.com"
+      },
+      "server_metadata": {
+        "billing_id": "bill_abc123",
+        "tier": "enterprise"
+      }
+    },
+    {
+      "id": "dde084a3-28b7-418e-913e-c8ee6d802ea5",
+      "display_name": "Marketing Team",
+      "profile_image_url": null,
+      "created_at_millis": 1704153600000,
+      "client_metadata": {
+        "department": "marketing"
+      },
+      "client_read_only_metadata": {},
+      "server_metadata": {}
+    }
+  ],
+  "is_paginated": false
+}
+```
+
+## Filtering
+
+### By User Membership
+
+```bash
+GET /api/v1/teams?user_id=550e8400-e29b-41d4-a716-446655440000
+```
+
+Returns only teams where the specified user is a member.
+
+### Client Restrictions
+
+Client API automatically filters to current user's teams. Attempting to query other users returns an error:
+
+```json
+{
+  "code": "INSUFFICIENT_PERMISSIONS",
+  "message": "Client can only list teams for their own user"
+}
+```
+
+## Use Cases
+
+- **Team Selector**: Show user's teams in a dropdown
+- **Admin Dashboard**: Display all teams for management
+- **Team Directory**: List all teams in organization
+- **User Profile**: Show teams user belongs to
+- **Analytics**: Aggregate team statistics
+
+## Personal Teams
+
+If your project has "Create personal team on signup" enabled, each user has a personal team:
+
+- Team name: "{user_name}'s Team"
+- Single member (the owner)
+- Created automatically on signup
+
+## Metadata Visibility
+
+Metadata visibility depends on authentication:
+
+| Field | Client (Member) | Client (Non-member) | Server | Admin |
+|-------|-----------------|---------------------|--------|-------|
+| `client_metadata` | ✓ | ✗ | ✓ | ✓ |
+| `client_read_only_metadata` | ✓ | ✗ | ✓ | ✓ |
+| `server_metadata` | ✗ | ✗ | ✓ | ✓ |
+
+## Team Memberships
+
+To get members of a team, use the team memberships endpoint:
+
+```bash
+GET /api/v1/team-memberships?team_id={team_id}
+```
+
+## Performance Considerations
+
+- Response size grows with team count
+- Consider caching for frequently accessed team lists
+- Future pagination will improve performance for large datasets
+
+## Related Endpoints
+
+- [Get Team](/api/teams/get) - Retrieve specific team
+- [Create Team](/api/teams/create) - Create new team
+- [Update Team](/api/teams/update) - Modify team data
+- [Delete Team](/api/teams/delete) - Remove team

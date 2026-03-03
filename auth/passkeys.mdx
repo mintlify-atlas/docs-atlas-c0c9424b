@@ -1,0 +1,521 @@
+---
+title: Passkey Authentication
+description: Implement secure, passwordless authentication using WebAuthn passkeys with biometric verification
+---
+
+Passkey authentication uses WebAuthn to enable passwordless sign-in with biometric authentication (Face ID, Touch ID, Windows Hello) or security keys. Passkeys are more secure than passwords and provide a better user experience.
+
+## Features
+
+- Passwordless authentication using WebAuthn
+- Biometric authentication support (Face ID, Touch ID, Windows Hello)
+- Hardware security key support (YubiKey, etc.)
+- Platform authenticators (built into devices)
+- Resident/discoverable credentials
+- Phishing-resistant authentication
+
+## How Passkeys Work
+
+<Steps>
+  <Step title="Registration">
+    User initiates passkey registration from their authenticated account. The browser creates a public/private key pair.
+  </Step>
+  
+  <Step title="Challenge Generation">
+    Stack Auth generates a cryptographic challenge and sends registration options to the client.
+  </Step>
+  
+  <Step title="Credential Creation">
+    The user's device creates a credential using biometrics or a security key. The private key stays on the device.
+  </Step>
+  
+  <Step title="Public Key Storage">
+    The public key is sent to Stack Auth and stored in the database.
+  </Step>
+  
+  <Step title="Authentication">
+    During sign-in, Stack Auth sends an authentication challenge. The device signs it with the private key, and Stack Auth verifies with the public key.
+  </Step>
+</Steps>
+
+## Configuration
+
+<Steps>
+  <Step title="Enable Passkey Authentication">
+    In the Stack Auth dashboard, navigate to Authentication > Passkeys and enable passkey authentication.
+  </Step>
+  
+  <Step title="Configure RP Name">
+    Set your Relying Party (RP) name - this is your application's display name shown during passkey registration.
+  </Step>
+  
+  <Step title="Verify HTTPS">
+    Passkeys require HTTPS in production. Localhost works for development.
+  </Step>
+</Steps>
+
+## Passkey Registration
+
+Users must be authenticated before registering a passkey:
+
+### Client-Side Implementation
+
+```tsx
+import { useUser } from "@stackframe/stack";
+import { useState } from "react";
+
+function RegisterPasskey() {
+  const user = useUser({ or: "redirect" });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const registerPasskey = async () => {
+    setLoading(true);
+    setError("");
+    
+    try {
+      await user.registerPasskey();
+      alert("Passkey registered successfully!");
+    } catch (err: any) {
+      if (err.name === "NotAllowedError") {
+        setError("Passkey registration was cancelled");
+      } else if (err.name === "NotSupportedError") {
+        setError("Passkeys are not supported on this device");
+      } else {
+        setError(err.message);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (user.hasPasskey) {
+    return <p>You already have a passkey registered</p>;
+  }
+
+  return (
+    <div>
+      <button onClick={registerPasskey} disabled={loading}>
+        {loading ? "Registering..." : "Register Passkey"}
+      </button>
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
+}
+```
+
+### Registration Flow
+
+<Steps>
+  <Step title="Initiate Registration">
+    Request registration options from Stack Auth.
+    
+    ```tsx
+    POST /api/v1/auth/passkey/initiate-passkey-registration
+    Authorization: Bearer {access_token}
+    ```
+    
+    Response:
+    ```json
+    {
+      "options_json": {
+        "challenge": "base64-challenge",
+        "rp": { "name": "Your App", "id": "yourapp.com" },
+        "user": {
+          "id": "base64-user-id",
+          "name": "user@example.com",
+          "displayName": "User Name"
+        },
+        "pubKeyCredParams": [...],
+        "authenticatorSelection": {
+          "residentKey": "required",
+          "userVerification": "preferred"
+        },
+        "timeout": 60000
+      },
+      "code": "verification_code"
+    }
+    ```
+  </Step>
+  
+  <Step title="Create Credential">
+    Use the browser's WebAuthn API to create the credential.
+    
+    ```tsx
+    import { startRegistration } from '@simplewebauthn/browser';
+    
+    const credential = await startRegistration(options_json);
+    ```
+  </Step>
+  
+  <Step title="Register Credential">
+    Send the credential to Stack Auth for verification and storage.
+    
+    ```tsx
+    POST /api/v1/auth/passkey/register
+    Authorization: Bearer {access_token}
+    
+    {
+      "code": "verification_code_from_step_1",
+      "registration_response": { ...credential }
+    }
+    ```
+  </Step>
+</Steps>
+
+## Passkey Sign-In
+
+### Client-Side Implementation
+
+```tsx
+import { useStackApp } from "@stackframe/stack";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+
+function PasskeySignIn() {
+  const app = useStackApp();
+  const router = useRouter();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const signInWithPasskey = async () => {
+    setLoading(true);
+    setError("");
+    
+    try {
+      await app.signInWithPasskey();
+      router.push("/dashboard");
+    } catch (err: any) {
+      if (err.name === "NotAllowedError") {
+        setError("Sign in was cancelled");
+      } else if (err.name === "NotSupportedError") {
+        setError("Passkeys are not supported on this device");
+      } else {
+        setError("Authentication failed");
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div>
+      <button onClick={signInWithPasskey} disabled={loading}>
+        {loading ? "Signing in..." : "Sign in with Passkey"}
+      </button>
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
+}
+```
+
+### Authentication Flow
+
+<Steps>
+  <Step title="Initiate Authentication">
+    Request authentication options from Stack Auth.
+    
+    ```tsx
+    POST /api/v1/auth/passkey/initiate-passkey-authentication
+    x-stack-publishable-client-key: your_publishable_key
+    ```
+    
+    Response:
+    ```json
+    {
+      "options_json": {
+        "challenge": "base64-challenge",
+        "timeout": 60000,
+        "rpId": "yourapp.com",
+        "userVerification": "preferred"
+      },
+      "code": "verification_code"
+    }
+    ```
+  </Step>
+  
+  <Step title="Get Assertion">
+    Use the browser's WebAuthn API to get the assertion.
+    
+    ```tsx
+    import { startAuthentication } from '@simplewebauthn/browser';
+    
+    const assertion = await startAuthentication(options_json);
+    ```
+  </Step>
+  
+  <Step title="Verify Assertion">
+    Send the assertion to Stack Auth for verification.
+    
+    ```tsx
+    POST /api/v1/auth/passkey/sign-in
+    x-stack-publishable-client-key: your_publishable_key
+    
+    {
+      "code": "verification_code_from_step_1",
+      "authentication_response": { ...assertion }
+    }
+    ```
+    
+    Response:
+    ```json
+    {
+      "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+      "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+      "user_id": "user_1234567890",
+      "is_new_user": false
+    }
+    ```
+  </Step>
+</Steps>
+
+## Implementation Details
+
+### Registration Options
+
+From the source code, Stack Auth configures registration with:
+
+```tsx
+// From initiate-passkey-registration/route.tsx
+const opts: GenerateRegistrationOptionsOpts = {
+  rpName: tenancy.project.display_name,
+  rpID: "THIS_VALUE_WILL_BE_REPLACED.example.com", // Overridden in frontend
+  userID: isoUint8Array.fromUTF8String(user.id),
+  userName: user.display_name || user.primary_email || "Stack Auth User",
+  userDisplayName: user.display_name || user.primary_email || "Stack Auth User",
+  // Force passkey (discoverable/resident)
+  authenticatorSelection: {
+    residentKey: 'required',
+    userVerification: 'preferred',
+  },
+  timeout: 60000, // 60 seconds
+};
+```
+
+### Credential Storage
+
+Stack Auth stores passkey data in the database:
+
+```tsx
+// Passkey data structure
+{
+  credentialId: string,      // Unique credential identifier
+  publicKey: string,         // Base64-encoded public key
+  counter: number,          // Signature counter for replay protection
+  userHandle: string,       // User identifier
+  projectUserId: string,    // Stack Auth user ID
+  tenancyId: string,       // Project/tenant ID
+}
+```
+
+### Signature Counter
+
+The counter is updated after each successful authentication:
+
+```tsx
+// From sign-in/verification-code-handler.tsx
+await prisma.passkeyAuthMethod.update({
+  where: {
+    tenancyId_projectUserId: {
+      tenancyId: tenancy.id,
+      projectUserId: passkey.projectUserId,
+    }
+  },
+  data: {
+    counter: authenticationInfo.newCounter,
+  },
+});
+```
+
+## Origin Validation
+
+Stack Auth validates the origin and RP ID:
+
+```tsx
+// From the source code
+const clientDataJSON = decodeClientDataJSON(authentication_response.response.clientDataJSON);
+const { origin } = clientDataJSON;
+
+if (!validateRedirectUrl(origin, tenancy)) {
+  throw new KnownErrors.PasskeyAuthenticationFailed(
+    "Passkey authentication failed because the origin is not allowed"
+  );
+}
+
+const parsedOrigin = new URL(origin);
+const expectedRPID = parsedOrigin.hostname;
+const expectedOrigin = origin;
+```
+
+This prevents phishing attacks by ensuring the passkey was created for the correct domain.
+
+## Browser Support
+
+Passkeys are supported in modern browsers:
+
+- Chrome 67+
+- Safari 14+ (macOS/iOS)
+- Firefox 60+
+- Edge 18+
+
+Check for support:
+
+```tsx
+function isPasskeySupported() {
+  return (
+    window.PublicKeyCredential !== undefined &&
+    typeof window.PublicKeyCredential === "function"
+  );
+}
+```
+
+## Platform Authenticators
+
+Passkeys can use various authenticators:
+
+<CodeGroup>
+
+```tsx macOS/iOS
+// Face ID or Touch ID
+// Passkey stored in iCloud Keychain
+// Syncs across Apple devices
+```
+
+```tsx Windows
+// Windows Hello
+// Face recognition, fingerprint, or PIN
+// Stored in Windows Credential Manager
+```
+
+```tsx Android
+// Fingerprint or face unlock
+// Stored in Google Password Manager
+// Syncs across Android devices
+```
+
+```tsx Security Keys
+// YubiKey, Titan Key, etc.
+// Portable hardware authenticator
+// Not synced - physical device required
+```
+
+</CodeGroup>
+
+## Multi-Factor Authentication
+
+Passkeys can be combined with MFA:
+
+```tsx
+try {
+  await app.signInWithPasskey();
+} catch (error) {
+  if (error.code === "MULTI_FACTOR_AUTHENTICATION_REQUIRED") {
+    // Redirect to TOTP verification
+    const attemptCode = error.attemptCode;
+    router.push(`/mfa?code=${attemptCode}`);
+  }
+}
+```
+
+## Error Handling
+
+<CodeGroup>
+
+```tsx Not Supported
+try {
+  await user.registerPasskey();
+} catch (error) {
+  if (error.name === "NotSupportedError") {
+    console.log("Passkeys not supported on this device");
+  }
+}
+```
+
+```tsx User Cancelled
+try {
+  await app.signInWithPasskey();
+} catch (error) {
+  if (error.name === "NotAllowedError") {
+    console.log("User cancelled passkey operation");
+  }
+}
+```
+
+```tsx Authentication Failed
+try {
+  await app.signInWithPasskey();
+} catch (error) {
+  if (error.code === "PASSKEY_AUTHENTICATION_FAILED") {
+    console.log("Passkey verification failed");
+  }
+}
+```
+
+```tsx Not Enabled
+try {
+  await user.registerPasskey();
+} catch (error) {
+  if (error.code === "PASSKEY_AUTHENTICATION_NOT_ENABLED") {
+    console.log("Passkey authentication is disabled");
+  }
+}
+```
+
+</CodeGroup>
+
+## Security Features
+
+### Phishing Resistance
+
+Passkeys are bound to the origin domain, making them resistant to phishing attacks. The private key can only be used on the registered domain.
+
+### No Shared Secrets
+
+Unlike passwords, passkeys use public-key cryptography. The server only stores the public key, so a database breach doesn't compromise user credentials.
+
+### User Verification
+
+Passkeys require user verification (biometrics or device PIN), ensuring the person using the passkey is the authorized user.
+
+### Replay Protection
+
+The signature counter prevents replay attacks by incrementing with each use. Stack Auth validates the counter is increasing.
+
+## Best Practices
+
+1. **Feature detection** - Check for WebAuthn support before showing passkey options
+2. **Clear messaging** - Explain what passkeys are and why they're more secure
+3. **Fallback authentication** - Offer password or magic link as alternatives
+4. **Multiple passkeys** - Allow users to register multiple passkeys (work laptop, phone, etc.)
+5. **Error handling** - Provide helpful error messages for common issues
+6. **HTTPS required** - Passkeys only work over HTTPS (except localhost)
+7. **User verification** - Set `userVerification: "preferred"` for best UX
+8. **Resident keys** - Use `residentKey: "required"` for discoverable credentials
+
+## Testing
+
+For testing, Stack Auth supports hardcoded challenges:
+
+```tsx
+// From source code
+challenge: getEnvVariable("STACK_ENABLE_HARDCODED_PASSKEY_CHALLENGE_FOR_TESTING", "") 
+  ? isoUint8Array.fromUTF8String("MOCK") 
+  : undefined
+```
+
+Set `STACK_ENABLE_HARDCODED_PASSKEY_CHALLENGE_FOR_TESTING=true` in development for deterministic testing.
+
+## API Reference
+
+Key endpoints for passkey authentication:
+
+- `POST /api/v1/auth/passkey/initiate-passkey-registration` - Get registration options
+- `POST /api/v1/auth/passkey/register` - Complete passkey registration
+- `POST /api/v1/auth/passkey/initiate-passkey-authentication` - Get authentication options
+- `POST /api/v1/auth/passkey/sign-in` - Complete passkey authentication
+
+## Resources
+
+- [WebAuthn Guide](https://webauthn.guide/)
+- [SimpleWebAuthn Library](https://simplewebauthn.dev/)
+- [Passkeys.dev](https://passkeys.dev/)

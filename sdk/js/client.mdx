@@ -1,0 +1,331 @@
+---
+title: StackClientApp
+description: Client-side authentication configuration for JavaScript applications
+---
+
+The `StackClientApp` class provides client-side authentication capabilities for JavaScript applications.
+
+## Constructor
+
+```javascript
+import { StackClientApp } from '@stackframe/js';
+
+const stackApp = new StackClientApp({
+  projectId: 'your_project_id',
+  publishableClientKey: 'your_publishable_key',
+  tokenStore: 'cookie',
+  urls: {
+    signIn: '/auth/signin',
+    signUp: '/auth/signup',
+    afterSignIn: '/dashboard',
+  },
+});
+```
+
+## Constructor Options
+
+<ParamField path="projectId" type="string">
+  Your Stack Auth project ID. Defaults to environment variable based on your framework:
+  - Vite: `VITE_STACK_PROJECT_ID`
+  - Create React App: `REACT_APP_STACK_PROJECT_ID`
+  - Next.js: `NEXT_PUBLIC_STACK_PROJECT_ID`
+</ParamField>
+
+<ParamField path="publishableClientKey" type="string">
+  Your publishable client key. Defaults to environment variable:
+  - Vite: `VITE_STACK_PUBLISHABLE_CLIENT_KEY`
+  - Create React App: `REACT_APP_STACK_PUBLISHABLE_CLIENT_KEY`
+  - Next.js: `NEXT_PUBLIC_STACK_PUBLISHABLE_CLIENT_KEY`
+</ParamField>
+
+<ParamField path="tokenStore" type="string" required>
+  Token storage mechanism:
+  - `'cookie'` - HTTP cookies (recommended)
+  - `'localStorage'` - Browser local storage
+  - `'sessionStorage'` - Browser session storage
+  - `'memory'` - Memory only (lost on refresh)
+</ParamField>
+
+<ParamField path="baseUrl" type="string | object">
+  Stack Auth API base URL. Defaults to `https://api.stack-auth.com`.
+  
+  Can be a string or an object:
+  ```javascript
+  {
+    browser: 'https://api.stack-auth.com',
+    server: 'https://api.stack-auth.com'
+  }
+  ```
+</ParamField>
+
+<ParamField path="urls" type="object">
+  Custom URL configuration for authentication pages.
+  
+  <Expandable title="properties">
+    <ParamField path="signIn" type="string" default="/handler/sign-in">
+      Sign in page URL
+    </ParamField>
+    <ParamField path="signUp" type="string" default="/handler/sign-up">
+      Sign up page URL
+    </ParamField>
+    <ParamField path="accountSettings" type="string" default="/handler/account-settings">
+      Account settings page URL
+    </ParamField>
+    <ParamField path="afterSignIn" type="string" default="/">
+      Redirect URL after successful sign in
+    </ParamField>
+    <ParamField path="afterSignUp" type="string" default="/">
+      Redirect URL after successful sign up
+    </ParamField>
+    <ParamField path="afterSignOut" type="string" default="/">
+      Redirect URL after sign out
+    </ParamField>
+    <ParamField path="emailVerification" type="string" default="/handler/email-verification">
+      Email verification page URL
+    </ParamField>
+    <ParamField path="passwordReset" type="string" default="/handler/password-reset">
+      Password reset page URL
+    </ParamField>
+    <ParamField path="forgotPassword" type="string" default="/handler/forgot-password">
+      Forgot password page URL
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField path="oauthScopesOnSignIn" type="object">
+  OAuth scopes to request during sign in.
+  
+  ```javascript
+  {
+    google: ['email', 'profile', 'openid'],
+    github: ['read:user', 'user:email'],
+  }
+  ```
+</ParamField>
+
+<ParamField path="redirectMethod" type="'redirect' | 'push' | 'replace'" default="'redirect'">
+  Navigation method for redirects:
+  - `'redirect'` - Full page redirect (default)
+  - `'push'` - Client-side navigation (adds to history)
+  - `'replace'` - Client-side navigation (replaces history)
+</ParamField>
+
+<ParamField path="noAutomaticPrefetch" type="boolean" default={false}>
+  Disable automatic data prefetching. By default, Stack Auth prefetches user data when the app is created. Set to `true` to disable this behavior.
+</ParamField>
+
+<ParamField path="extraRequestHeaders" type="object">
+  Additional headers to include in all API requests.
+  
+  ```javascript
+  {
+    'X-Custom-Header': 'value',
+  }
+  ```
+</ParamField>
+
+## Properties
+
+### projectId
+
+The configured project ID:
+
+```javascript
+console.log(stackApp.projectId);
+// Output: "your_project_id"
+```
+
+### version
+
+The SDK version:
+
+```javascript
+console.log(stackApp.version);
+// Output: "2.5.0"
+```
+
+### urls
+
+Configured authentication URLs:
+
+```javascript
+console.log(stackApp.urls.signIn);
+// Output: "/handler/sign-in"
+
+console.log(stackApp.urls.afterSignIn);
+// Output: "/"
+```
+
+## Token Storage
+
+### Cookie Storage (Recommended)
+
+```javascript
+const stackApp = new StackClientApp({
+  tokenStore: 'cookie',
+});
+```
+
+**Pros:**
+- Secure (HttpOnly, SameSite)
+- Works across tabs
+- Persists across sessions
+
+**Cons:**
+- Requires proper CORS configuration
+- Size limitations
+
+### Local Storage
+
+```javascript
+const stackApp = new StackClientApp({
+  tokenStore: 'localStorage',
+});
+```
+
+**Pros:**
+- Large storage capacity
+- Works across tabs
+- Persists across sessions
+
+**Cons:**
+- Vulnerable to XSS attacks
+- Not secure by default
+
+### Session Storage
+
+```javascript
+const stackApp = new StackClientApp({
+  tokenStore: 'sessionStorage',
+});
+```
+
+**Pros:**
+- Cleared when tab is closed
+- Isolated per tab
+
+**Cons:**
+- Lost on tab close
+- Not shared across tabs
+- Vulnerable to XSS attacks
+
+### Memory Storage
+
+```javascript
+const stackApp = new StackClientApp({
+  tokenStore: 'memory',
+});
+```
+
+**Pros:**
+- Most secure (not persisted)
+- No storage limitations
+
+**Cons:**
+- Lost on page refresh
+- Not shared across tabs
+- Poor user experience
+
+## URL Configuration Examples
+
+### Custom Authentication Pages
+
+```javascript
+const stackApp = new StackClientApp({
+  tokenStore: 'cookie',
+  urls: {
+    signIn: '/login',
+    signUp: '/register',
+    accountSettings: '/profile/settings',
+    afterSignIn: '/dashboard',
+    afterSignUp: '/welcome',
+    afterSignOut: '/goodbye',
+  },
+});
+```
+
+### External Authentication Server
+
+```javascript
+const stackApp = new StackClientApp({
+  tokenStore: 'cookie',
+  urls: {
+    signIn: 'https://auth.example.com/signin',
+    signUp: 'https://auth.example.com/signup',
+  },
+});
+```
+
+## OAuth Scopes
+
+Request additional OAuth scopes:
+
+```javascript
+const stackApp = new StackClientApp({
+  tokenStore: 'cookie',
+  oauthScopesOnSignIn: {
+    google: ['email', 'profile', 'https://www.googleapis.com/auth/calendar.readonly'],
+    github: ['read:user', 'user:email', 'repo'],
+    microsoft: ['User.Read', 'Calendars.Read'],
+  },
+});
+```
+
+## Custom Base URL
+
+Use a custom API endpoint:
+
+```javascript
+const stackApp = new StackClientApp({
+  tokenStore: 'cookie',
+  baseUrl: 'https://api.yourstack.com',
+});
+```
+
+Or different URLs for browser and server:
+
+```javascript
+const stackApp = new StackClientApp({
+  tokenStore: 'cookie',
+  baseUrl: {
+    browser: 'https://api.yourstack.com',
+    server: 'http://internal-api.yourstack.local',
+  },
+});
+```
+
+## Multiple Instances
+
+Create multiple Stack app instances for different projects:
+
+```javascript
+const appA = new StackClientApp({
+  projectId: 'project-a',
+  publishableClientKey: 'key-a',
+  tokenStore: 'cookie',
+});
+
+const appB = new StackClientApp({
+  projectId: 'project-b',
+  publishableClientKey: 'key-b',
+  tokenStore: 'localStorage',
+});
+```
+
+## Best Practices
+
+<Card title="Use cookie storage" icon="cookie">
+  Cookie storage is the most secure option for web applications.
+</Card>
+
+<Card title="Set environment variables" icon="key">
+  Store credentials in environment variables, not in source code.
+</Card>
+
+<Card title="Configure custom URLs" icon="link">
+  Customize authentication URLs to match your app's routing structure.
+</Card>
+
+<Card title="Request minimal scopes" icon="shield-check">
+  Only request OAuth scopes that your application actually needs.
+</Card>

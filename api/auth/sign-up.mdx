@@ -1,0 +1,151 @@
+---
+title: Sign Up
+description: Create new user accounts with email and password
+---
+
+# Sign Up
+
+Create a new user account with email and password authentication.
+
+## Endpoint
+
+```
+POST /api/v1/auth/password/sign-up
+```
+
+## Authentication
+
+**Required:** Client API or higher
+
+## Request Body
+
+<ParamField body="email" type="string" required>
+  The user's email address. Must be unique across the project.
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  The user's password. Must meet password strength requirements.
+</ParamField>
+
+<ParamField body="verification_callback_url" type="string">
+  URL where the user will be redirected after clicking the verification link in their email. If provided, a verification email will be sent.
+</ParamField>
+
+## Response
+
+<ResponseField name="access_token" type="string">
+  JWT access token for authenticating subsequent requests
+</ResponseField>
+
+<ResponseField name="refresh_token" type="string">
+  Token used to obtain new access tokens when they expire
+</ResponseField>
+
+<ResponseField name="user_id" type="string">
+  Unique identifier for the newly created user
+</ResponseField>
+
+## Example Request
+
+```bash
+curl -X POST https://api.stack-auth.com/api/v1/auth/password/sign-up \
+  -H "Content-Type: application/json" \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Publishable-Client-Key: your_publishable_key" \
+  -H "X-Stack-Access-Type: client" \
+  -d '{
+    "email": "newuser@example.com",
+    "password": "SecureP@ssw0rd!",
+    "verification_callback_url": "https://yourapp.com/verify-email"
+  }'
+```
+
+## Example Response
+
+```json
+{
+  "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "refresh_token": "rt_abcdef1234567890",
+  "user_id": "660e8400-e29b-41d4-a716-446655440000"
+}
+```
+
+## Error Responses
+
+### 400 Bad Request
+
+**User Already Exists**
+
+```json
+{
+  "code": "USER_WITH_EMAIL_ALREADY_EXISTS",
+  "message": "A user with this email address already exists"
+}
+```
+
+**Invalid Password**
+
+```json
+{
+  "code": "INVALID_PASSWORD",
+  "message": "Password must be at least 8 characters long"
+}
+```
+
+### 403 Forbidden
+
+**Sign Up Not Enabled**
+
+```json
+{
+  "code": "SIGN_UP_NOT_ENABLED",
+  "message": "User sign up is not enabled for this project"
+}
+```
+
+**Password Authentication Not Enabled**
+
+```json
+{
+  "code": "PASSWORD_AUTHENTICATION_NOT_ENABLED",
+  "message": "Password authentication is not enabled for this project"
+}
+```
+
+**Invalid Redirect URL**
+
+```json
+{
+  "code": "REDIRECT_URL_NOT_WHITELISTED",
+  "message": "The provided callback URL is not whitelisted"
+}
+```
+
+## Email Verification
+
+If `verification_callback_url` is provided and email verification is required:
+
+1. User receives a verification email
+2. Clicking the link verifies the email and redirects to the callback URL
+3. User's `primary_email_verified` field is set to `true`
+
+If email verification is required but not completed, the user may have restricted access based on your project configuration.
+
+## Password Requirements
+
+Default password requirements:
+- Minimum 8 characters
+- At least one uppercase letter
+- At least one lowercase letter
+- At least one number
+
+Password requirements can be customized in your project settings.
+
+## Anonymous User Upgrade
+
+If the request includes an access token for an anonymous user, that user will be upgraded to a full account with the provided email and password instead of creating a new user.
+
+## Related Endpoints
+
+- [Sign In](/api/auth/sign-in) - Authenticate existing users
+- [Verify Email](/api/users/update) - Manually verify email addresses

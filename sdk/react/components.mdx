@@ -1,0 +1,430 @@
+---
+title: React Components
+description: Pre-built UI components for authentication and user management
+---
+
+Stack Auth provides pre-built React components for common authentication flows.
+
+## Authentication Pages
+
+### AuthPage
+
+Complete sign in and sign up page with all configured authentication methods.
+
+```tsx
+import { AuthPage } from '@stackframe/react';
+
+function SignInPage() {
+  return <AuthPage type="sign-in" fullPage />;
+}
+
+function SignUpPage() {
+  return <AuthPage type="sign-up" fullPage />;
+}
+```
+
+<ParamField path="type" type="'sign-in' | 'sign-up'" required>
+  Whether to show sign in or sign up form
+</ParamField>
+
+<ParamField path="fullPage" type="boolean" default={false}>
+  Render as a full page (centered with padding)
+</ParamField>
+
+<ParamField path="automaticRedirect" type="boolean" default={false}>
+  Automatically redirect after successful authentication
+</ParamField>
+
+<ParamField path="firstTab" type="'magic-link' | 'password'">
+  Default tab to show when both methods are enabled
+</ParamField>
+
+<ParamField path="noPasswordRepeat" type="boolean" default={false}>
+  Don't require password confirmation on sign up
+</ParamField>
+
+<ParamField path="extraInfo" type="React.ReactNode">
+  Additional content to display below the form
+</ParamField>
+
+### SignIn
+
+Dedicated sign in component:
+
+```tsx
+import { SignIn } from '@stackframe/react';
+
+function LoginPage() {
+  return <SignIn fullPage />;
+}
+```
+
+### SignUp
+
+Dedicated sign up component:
+
+```tsx
+import { SignUp } from '@stackframe/react';
+
+function RegisterPage() {
+  return <SignUp fullPage />;
+}
+```
+
+## Account Management
+
+### AccountSettings
+
+Complete account settings page:
+
+```tsx
+import { AccountSettings } from '@stackframe/react';
+
+function SettingsPage() {
+  return <AccountSettings fullPage />;
+}
+```
+
+<ParamField path="fullPage" type="boolean" default={false}>
+  Render as a full page
+</ParamField>
+
+Includes:
+- Profile editing (name, email, profile image)
+- Password change
+- Connected accounts (OAuth)
+- Email verification
+- Account deletion
+
+## User Interface Components
+
+### UserButton
+
+Dropdown menu with user info and actions:
+
+```tsx
+import { UserButton } from '@stackframe/react';
+
+function Header() {
+  return (
+    <header>
+      <h1>My App</h1>
+      <UserButton showUserInfo />
+    </header>
+  );
+}
+```
+
+<ParamField path="showUserInfo" type="boolean" default={false}>
+  Show user name and email next to avatar
+</ParamField>
+
+<ParamField path="colorModeToggle" type="() => void">
+  Function to toggle dark/light mode
+</ParamField>
+
+<ParamField path="extraItems" type="array">
+  Additional menu items
+  
+  <Expandable title="item properties">
+    <ParamField path="text" type="string" required>
+      Menu item text
+    </ParamField>
+    <ParamField path="icon" type="React.ReactNode" required>
+      Menu item icon
+    </ParamField>
+    <ParamField path="onClick" type="() => void" required>
+      Click handler
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### UserAvatar
+
+Display user's profile image:
+
+```tsx
+import { UserAvatar, useUser } from '@stackframe/react';
+
+function Profile() {
+  const user = useUser({ or: 'redirect' });
+  
+  return (
+    <div>
+      <UserAvatar user={user} size={100} />
+      <h1>{user.displayName}</h1>
+    </div>
+  );
+}
+```
+
+<ParamField path="user" type="CurrentUser | null" required>
+  User object to display avatar for
+</ParamField>
+
+<ParamField path="size" type="number" default={40}>
+  Avatar size in pixels
+</ParamField>
+
+## Team Components
+
+### TeamSwitcher
+
+Dropdown to switch between teams:
+
+```tsx
+import { TeamSwitcher } from '@stackframe/react';
+
+function Sidebar() {
+  return (
+    <aside>
+      <TeamSwitcher />
+      {/* Other sidebar content */}
+    </aside>
+  );
+}
+```
+
+### SelectedTeamSwitcher
+
+Simplified team switcher showing only selected team:
+
+```tsx
+import { SelectedTeamSwitcher } from '@stackframe/react';
+
+function Header() {
+  return (
+    <header>
+      <SelectedTeamSwitcher />
+    </header>
+  );
+}
+```
+
+## Authentication Components
+
+### CredentialSignIn
+
+Email and password sign in form:
+
+```tsx
+import { CredentialSignIn } from '@stackframe/react';
+
+function LoginForm() {
+  return (
+    <div>
+      <h2>Sign In</h2>
+      <CredentialSignIn />
+    </div>
+  );
+}
+```
+
+### CredentialSignUp
+
+Email and password sign up form:
+
+```tsx
+import { CredentialSignUp } from '@stackframe/react';
+
+function RegisterForm() {
+  return (
+    <div>
+      <h2>Create Account</h2>
+      <CredentialSignUp noPasswordRepeat />
+    </div>
+  );
+}
+```
+
+<ParamField path="noPasswordRepeat" type="boolean" default={false}>
+  Don't require password confirmation
+</ParamField>
+
+### MagicLinkSignIn
+
+Magic link authentication form:
+
+```tsx
+import { MagicLinkSignIn } from '@stackframe/react';
+
+function PasswordlessLogin() {
+  return (
+    <div>
+      <h2>Sign in with Magic Link</h2>
+      <MagicLinkSignIn />
+    </div>
+  );
+}
+```
+
+### OAuthButton
+
+Single OAuth provider button:
+
+```tsx
+import { OAuthButton } from '@stackframe/react';
+
+function SocialLogin() {
+  return (
+    <div>
+      <OAuthButton provider="google" type="sign-in" />
+      <OAuthButton provider="github" type="sign-in" />
+    </div>
+  );
+}
+```
+
+<ParamField path="provider" type="string" required>
+  OAuth provider ID (e.g., 'google', 'github', 'microsoft')
+</ParamField>
+
+<ParamField path="type" type="'sign-in' | 'sign-up'" required>
+  Authentication type
+</ParamField>
+
+### OAuthButtonGroup
+
+Group of all configured OAuth providers:
+
+```tsx
+import { OAuthButtonGroup } from '@stackframe/react';
+
+function SocialLogin() {
+  return <OAuthButtonGroup type="sign-in" />;
+}
+```
+
+<ParamField path="type" type="'sign-in' | 'sign-up'" required>
+  Authentication type
+</ParamField>
+
+## Email Verification
+
+### EmailVerification
+
+Email verification page:
+
+```tsx
+import { EmailVerification } from '@stackframe/react';
+
+function VerifyEmailPage() {
+  return <EmailVerification fullPage />;
+}
+```
+
+<ParamField path="fullPage" type="boolean" default={false}>
+  Render as a full page
+</ParamField>
+
+## Password Reset
+
+### ForgotPassword
+
+Request password reset:
+
+```tsx
+import { ForgotPassword } from '@stackframe/react';
+
+function ForgotPasswordPage() {
+  return <ForgotPassword fullPage />;
+}
+```
+
+### PasswordReset
+
+Reset password with code:
+
+```tsx
+import { PasswordReset } from '@stackframe/react';
+
+function ResetPasswordPage() {
+  return <PasswordReset fullPage />;
+}
+```
+
+## Styling
+
+### StackTheme
+
+Wrap your app with `StackTheme` for consistent styling:
+
+```tsx
+import { StackProvider, StackTheme } from '@stackframe/react';
+import { stackClientApp } from './stack';
+
+function App() {
+  return (
+    <StackProvider app={stackClientApp}>
+      <StackTheme>
+        <YourApp />
+      </StackTheme>
+    </StackProvider>
+  );
+}
+```
+
+### Custom Styling
+
+All components include a `stack-scope` class for custom styling:
+
+```css
+.stack-scope .your-custom-class {
+  /* Your custom styles */
+}
+```
+
+## Message Cards
+
+### MessageCard
+
+Display custom messages:
+
+```tsx
+import { MessageCard } from '@stackframe/react';
+
+function ErrorPage() {
+  return (
+    <MessageCard 
+      type="error"
+      title="Something went wrong"
+      message="Please try again later."
+      fullPage
+    />
+  );
+}
+```
+
+<ParamField path="type" type="'error' | 'success' | 'info'" required>
+  Message type
+</ParamField>
+
+<ParamField path="title" type="string" required>
+  Message title
+</ParamField>
+
+<ParamField path="message" type="string" required>
+  Message content
+</ParamField>
+
+<ParamField path="fullPage" type="boolean" default={false}>
+  Render as a full page
+</ParamField>
+
+## Best Practices
+
+<Card title="Use fullPage for standalone pages" icon="maximize">
+  Set `fullPage={true}` when using components as complete pages.
+</Card>
+
+<Card title="Combine components" icon="puzzle-piece">
+  Mix and match components to create custom authentication flows.
+</Card>
+
+<Card title="Customize with CSS" icon="paintbrush">
+  Use the `stack-scope` class to apply custom styles.
+</Card>
+
+<Card title="Wrap with StackTheme" icon="palette">
+  Always wrap your app with `StackTheme` for consistent styling.
+</Card>

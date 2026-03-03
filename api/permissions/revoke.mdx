@@ -1,0 +1,400 @@
+---
+title: Revoke Permissions
+description: Remove project and team permissions from users
+---
+
+# Revoke Permissions
+
+Revoke project-level or team-level permissions from users. This removes their ability to perform specific actions.
+
+## Endpoints
+
+### Revoke Project Permission
+
+```
+DELETE /api/v1/project-permissions/{user_id}/{permission_id}
+```
+
+Revoke a project-level permission from a user.
+
+### Revoke Team Permission
+
+```
+DELETE /api/v1/team-permissions/{team_id}/{user_id}/{permission_id}
+```
+
+Revoke a team-level permission from a user within a specific team.
+
+## Authentication
+
+**Required:** Server API or Admin API
+
+<Warning>
+Client API cannot revoke permissions. Use Server or Admin API only.
+</Warning>
+
+## Path Parameters
+
+### Project Permissions
+
+<ParamField path="user_id" type="string" required>
+  User ID to revoke permission from
+</ParamField>
+
+<ParamField path="permission_id" type="string" required>
+  Permission definition ID to revoke
+</ParamField>
+
+### Team Permissions
+
+<ParamField path="team_id" type="string" required>
+  Team ID the permission is scoped to
+</ParamField>
+
+<ParamField path="user_id" type="string" required>
+  User ID to revoke permission from
+</ParamField>
+
+<ParamField path="permission_id" type="string" required>
+  Permission definition ID to revoke
+</ParamField>
+
+## Response
+
+Returns success status with no body.
+
+## Example Requests
+
+### Revoke Project Permission
+
+```bash
+curl -X DELETE https://api.stack-auth.com/api/v1/project-permissions/550e8400-e29b-41d4-a716-446655440000/admin \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Secret-Server-Key: your_secret_key" \
+  -H "X-Stack-Access-Type: server"
+```
+
+### Revoke Team Permission
+
+```bash
+curl -X DELETE https://api.stack-auth.com/api/v1/team-permissions/cce084a3-28b7-418e-913e-c8ee6d802ea4/550e8400-e29b-41d4-a716-446655440000/\$update_team \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Secret-Server-Key: your_secret_key" \
+  -H "X-Stack-Access-Type: server"
+```
+
+## Example Response
+
+```
+Status: 200 OK
+```
+
+## Error Responses
+
+### 404 Not Found
+
+**Permission Not Granted**
+
+```json
+{
+  "code": "PERMISSION_NOT_FOUND",
+  "message": "This permission is not granted to the user"
+}
+```
+
+**User Not Found**
+
+```json
+{
+  "code": "USER_NOT_FOUND",
+  "message": "User not found"
+}
+```
+
+**Team Not Found**
+
+```json
+{
+  "code": "TEAM_NOT_FOUND",
+  "message": "Team not found"
+}
+```
+
+## Direct vs Inherited Permissions
+
+### Direct Permissions
+
+Revoke only removes **directly granted** permissions, not inherited ones.
+
+**Example**:
+- User has `admin` (direct) which contains `read_data` (inherited)
+- Revoking `read_data` has no effect (it's inherited from `admin`)
+- Must revoke `admin` to remove `read_data` access
+
+### Inherited Permissions
+
+To remove inherited permissions:
+
+1. Identify the parent permission
+2. Revoke the parent permission
+3. Re-grant specific child permissions if needed
+
+## Permission Hierarchy Impact
+
+Revoking a parent permission removes access to all child permissions:
+
+```
+admin (revoked)
+  ├─ read_data (access removed)
+  ├─ write_data (access removed)
+  └─ delete_data (access removed)
+```
+
+## Idempotency
+
+Revoking a non-existent permission may return an error or succeed silently:
+
+- First call: Removes the permission
+- Subsequent calls: Returns 404 or succeeds (implementation dependent)
+
+## Use Cases
+
+### Downgrade Admin to Editor
+
+```javascript
+const downgradeUser = async (userId) => {
+  // Remove admin permission
+  await revokeProjectPermission(userId, 'admin');
+  
+  // Grant editor permissions
+  await grantProjectPermission(userId, 'editor');
+};
+```
+
+### Remove User from Team Management
+
+```bash
+# Revoke all team management permissions
+for permission in $update_team $delete_team $manage_permissions; do
+  curl -X DELETE \
+    "https://api.stack-auth.com/api/v1/team-permissions/$TEAM_ID/$USER_ID/$permission" \
+    -H "X-Stack-Project-Id: $PROJECT_ID" \
+    -H "X-Stack-Secret-Server-Key: $SECRET_KEY" \
+    -H "X-Stack-Access-Type: server"
+done
+```
+
+### Temporary Access Expiration
+
+```javascript
+const grantTemporaryAccess = async (userId, permissionId, durationMs) => {
+  // Grant permission
+  await grantProjectPermission(userId, permissionId);
+  
+  // Schedule revocation
+  setTimeout(async () => {
+    await revokeProjectPermission(userId, permissionId);
+    console.log(`Revoked ${permissionId} from user ${userId}`);
+  }, durationMs);
+};
+
+// Grant access for 24 hours
+await grantTemporaryAccess(userId, 'beta_features', 24 * 60 * 60 * 1000);
+```
+
+### Role Transition
+
+```javascript
+const changeUserRole = async (userId, fromRole, toRole) => {
+  const roles = {
+    admin: ['admin'],
+    editor: ['read_content', 'write_content'],
+    viewer: ['read_content']
+  };
+  
+  // Revoke old role permissions
+  for (const permission of roles[fromRole]) {
+    await revokeProjectPermission(userId, permission);
+  }
+  
+  // Grant new role permissions
+  for (const permission of roles[toRole]) {
+    await grantProjectPermission(userId, permission);
+  }
+};
+
+// Downgrade from admin to editor
+await changeUserRole(userId, 'admin', 'editor');
+```
+
+### Offboarding User
+
+```javascript
+const offboardUser = async (userId) => {
+  // List all user's permissions
+  const projectPerms = await listProjectPermissions(userId);
+  const teamPerms = await listTeamPermissions(userId);
+  
+  // Revoke all project permissions
+  for (const perm of projectPerms.items) {
+    await revokeProjectPermission(userId, perm.id);
+  }
+  
+  // Revoke all team permissions
+  for (const perm of teamPerms.items) {
+    await revokeTeamPermission(perm.team_id, userId, perm.id);
+  }
+  
+  console.log('User offboarded successfully');
+};
+```
+
+## Bulk Revocation
+
+```javascript
+const revokeMultiplePermissions = async (userId, permissionIds) => {
+  const promises = permissionIds.map(permissionId =>
+    fetch(
+      `https://api.stack-auth.com/api/v1/project-permissions/${userId}/${permissionId}`,
+      {
+        method: 'DELETE',
+        headers: {
+          'X-Stack-Project-Id': projectId,
+          'X-Stack-Secret-Server-Key': secretKey,
+          'X-Stack-Access-Type': 'server'
+        }
+      }
+    )
+  );
+  
+  await Promise.all(promises);
+};
+
+// Usage
+await revokeMultiplePermissions(userId, [
+  'write_content',
+  'delete_content',
+  'manage_users'
+]);
+```
+
+## Webhooks
+
+Revoking permissions triggers webhook events:
+
+**Project Permission Deleted**
+```json
+{
+  "event": "project_permission.deleted",
+  "data": {
+    "id": "admin",
+    "user_id": "550e8400-e29b-41d4-a716-446655440000",
+    "revoked_at": "2024-01-03T12:00:00Z"
+  }
+}
+```
+
+**Team Permission Deleted**
+```json
+{
+  "event": "team_permission.deleted",
+  "data": {
+    "id": "$update_team",
+    "team_id": "cce084a3-28b7-418e-913e-c8ee6d802ea4",
+    "user_id": "550e8400-e29b-41d4-a716-446655440000",
+    "revoked_at": "2024-01-03T12:00:00Z"
+  }
+}
+```
+
+## Safety Considerations
+
+### Prevent Self-Lockout
+
+```javascript
+const revokePermissionSafely = async (userId, permissionId) => {
+  const currentUser = await getCurrentUser();
+  
+  // Prevent admin from removing their own admin permission
+  if (userId === currentUser.id && permissionId === 'admin') {
+    // Check if there are other admins
+    const admins = await getUsersWithPermission('admin');
+    if (admins.length <= 1) {
+      throw new Error('Cannot revoke admin from last admin user');
+    }
+  }
+  
+  await revokeProjectPermission(userId, permissionId);
+};
+```
+
+### Audit Trail
+
+```javascript
+const revokeWithAudit = async (userId, permissionId, reason) => {
+  // Log the revocation
+  await logAuditEvent({
+    action: 'permission.revoked',
+    userId,
+    permissionId,
+    reason,
+    timestamp: new Date(),
+    revokedBy: currentUser.id
+  });
+  
+  // Perform revocation
+  await revokeProjectPermission(userId, permissionId);
+};
+```
+
+### Notification
+
+```javascript
+const revokeWithNotification = async (userId, permissionId) => {
+  // Revoke permission
+  await revokeProjectPermission(userId, permissionId);
+  
+  // Notify user
+  await sendEmail({
+    to: userId,
+    subject: 'Permission Revoked',
+    body: `Your ${permissionId} permission has been revoked.`
+  });
+};
+```
+
+## Best Practices
+
+1. **Audit Logging**: Always log permission revocations for security audits
+2. **Notify Users**: Inform users when their permissions change
+3. **Prevent Self-Lockout**: Don't allow removing last admin
+4. **Graceful Degradation**: Ensure app handles missing permissions gracefully
+5. **Bulk Operations**: Use bulk APIs for efficiency when revoking many permissions
+6. **Verification**: Check permission was actually revoked
+7. **Documentation**: Document why permissions were revoked
+
+## Verification
+
+Verify permission was revoked:
+
+```javascript
+const verifyRevocation = async (userId, permissionId) => {
+  await revokeProjectPermission(userId, permissionId);
+  
+  // Check permission no longer exists
+  const permissions = await listProjectPermissions(userId, permissionId);
+  
+  if (permissions.items.length > 0) {
+    throw new Error('Permission revocation failed');
+  }
+  
+  console.log('Permission successfully revoked');
+};
+```
+
+## Related Endpoints
+
+- [Grant Permission](/api/permissions/grant) - Add permissions to users
+- [Check Permissions](/api/permissions/check) - Verify user permissions
+- [Get User](/api/users/get) - View user details
+- [Delete User](/api/users/delete) - Remove user and all permissions

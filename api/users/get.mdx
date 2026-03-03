@@ -1,0 +1,255 @@
+---
+title: Get User
+description: Retrieve detailed information about a specific user
+---
+
+# Get User
+
+Retrieve detailed information about a specific user by their ID.
+
+## Endpoint
+
+```
+GET /api/v1/users/{user_id}
+```
+
+## Authentication
+
+**Required:** Client API (for own user), Server API, or Admin API
+
+<Info>
+Client API can use `me` as the user_id to retrieve the current authenticated user.
+</Info>
+
+## Path Parameters
+
+<ParamField path="user_id" type="string" required>
+  User ID or `me` for the current authenticated user
+</ParamField>
+
+## Response
+
+Returns a complete user object with all fields.
+
+<ResponseField name="id" type="string">
+  Unique identifier for the user
+</ResponseField>
+
+<ResponseField name="display_name" type="string | null">
+  User's display name
+</ResponseField>
+
+<ResponseField name="primary_email" type="string | null">
+  User's primary email address
+</ResponseField>
+
+<ResponseField name="primary_email_verified" type="boolean">
+  Whether the primary email has been verified
+</ResponseField>
+
+<ResponseField name="primary_email_auth_enabled" type="boolean">
+  Whether the primary email can be used for authentication
+</ResponseField>
+
+<ResponseField name="profile_image_url" type="string | null">
+  URL to user's profile image
+</ResponseField>
+
+<ResponseField name="signed_up_at_millis" type="number">
+  Timestamp when user signed up (milliseconds since epoch)
+</ResponseField>
+
+<ResponseField name="has_password" type="boolean">
+  Whether user has password authentication enabled
+</ResponseField>
+
+<ResponseField name="otp_auth_enabled" type="boolean">
+  Whether user has OTP authentication enabled
+</ResponseField>
+
+<ResponseField name="auth_with_email" type="boolean">
+  Whether user can authenticate with email
+</ResponseField>
+
+<ResponseField name="requires_totp_mfa" type="boolean">
+  Whether user has MFA enabled
+</ResponseField>
+
+<ResponseField name="passkey_auth_enabled" type="boolean">
+  Whether user has passkey authentication enabled
+</ResponseField>
+
+<ResponseField name="oauth_providers" type="array">
+  List of connected OAuth providers with account details
+</ResponseField>
+
+<ResponseField name="selected_team_id" type="string | null">
+  ID of user's currently selected team
+</ResponseField>
+
+<ResponseField name="selected_team" type="object | null">
+  Complete team object for user's selected team
+</ResponseField>
+
+<ResponseField name="last_active_at_millis" type="number">
+  Timestamp of user's last activity
+</ResponseField>
+
+<ResponseField name="client_metadata" type="object">
+  Custom metadata readable and writable by client
+</ResponseField>
+
+<ResponseField name="client_read_only_metadata" type="object">
+  Custom metadata readable by client, writable only by server
+</ResponseField>
+
+<ResponseField name="server_metadata" type="object">
+  Custom metadata only accessible by server
+</ResponseField>
+
+<ResponseField name="is_anonymous" type="boolean">
+  Whether this is an anonymous user account
+</ResponseField>
+
+<ResponseField name="is_restricted" type="boolean">
+  Whether user has restricted access
+</ResponseField>
+
+<ResponseField name="restricted_reason" type="object | null">
+  Reason for restriction if applicable
+</ResponseField>
+
+<ResponseField name="restricted_by_admin" type="boolean">
+  Whether user was restricted by an administrator
+</ResponseField>
+
+<ResponseField name="restricted_by_admin_reason" type="string | null">
+  Public reason for admin restriction
+</ResponseField>
+
+<ResponseField name="restricted_by_admin_private_details" type="string | null">
+  Private details about admin restriction (server/admin only)
+</ResponseField>
+
+## Example Request (Current User)
+
+```bash
+curl -X GET https://api.stack-auth.com/api/v1/users/me \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Publishable-Client-Key: your_publishable_key" \
+  -H "X-Stack-Access-Type: client" \
+  -H "X-Stack-Access-Token: user_access_token"
+```
+
+## Example Request (Specific User)
+
+```bash
+curl -X GET https://api.stack-auth.com/api/v1/users/550e8400-e29b-41d4-a716-446655440000 \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Secret-Server-Key: your_secret_key" \
+  -H "X-Stack-Access-Type: server"
+```
+
+## Example Response
+
+```json
+{
+  "id": "550e8400-e29b-41d4-a716-446655440000",
+  "display_name": "Jane Smith",
+  "primary_email": "jane@example.com",
+  "primary_email_verified": true,
+  "primary_email_auth_enabled": true,
+  "profile_image_url": "https://cdn.stack-auth.com/profiles/xyz789.jpg",
+  "signed_up_at_millis": 1704067200000,
+  "has_password": true,
+  "otp_auth_enabled": true,
+  "auth_with_email": true,
+  "requires_totp_mfa": false,
+  "passkey_auth_enabled": false,
+  "oauth_providers": [
+    {
+      "id": "github",
+      "account_id": "98765432",
+      "email": "jane@example.com"
+    }
+  ],
+  "selected_team_id": "dde084a3-28b7-418e-913e-c8ee6d802ea5",
+  "selected_team": {
+    "id": "dde084a3-28b7-418e-913e-c8ee6d802ea5",
+    "display_name": "Engineering Team",
+    "profile_image_url": "https://cdn.stack-auth.com/teams/team123.png",
+    "created_at_millis": 1704067200000,
+    "client_metadata": {},
+    "client_read_only_metadata": {},
+    "server_metadata": {}
+  },
+  "last_active_at_millis": 1704240000000,
+  "client_metadata": {
+    "onboarding_completed": true,
+    "preferences": {
+      "notifications": true,
+      "theme": "light"
+    }
+  },
+  "client_read_only_metadata": {
+    "signup_source": "web",
+    "initial_referrer": "google"
+  },
+  "server_metadata": {
+    "crm_id": "CRM-12345",
+    "tier": "premium",
+    "internal_notes": "VIP customer"
+  },
+  "is_anonymous": false,
+  "is_restricted": false,
+  "restricted_reason": null,
+  "restricted_by_admin": false,
+  "restricted_by_admin_reason": null,
+  "restricted_by_admin_private_details": null
+}
+```
+
+## Error Responses
+
+### 404 Not Found
+
+```json
+{
+  "code": "USER_NOT_FOUND",
+  "message": "User not found"
+}
+```
+
+### 403 Forbidden
+
+```json
+{
+  "code": "INSUFFICIENT_PERMISSIONS",
+  "message": "You do not have permission to access this user"
+}
+```
+
+## Metadata Visibility
+
+Metadata visibility depends on authentication type:
+
+| Field | Client (Own) | Client (Other) | Server | Admin |
+|-------|--------------|----------------|--------|-------|
+| `client_metadata` | ✓ | ✗ | ✓ | ✓ |
+| `client_read_only_metadata` | ✓ | ✗ | ✓ | ✓ |
+| `server_metadata` | ✗ | ✗ | ✓ | ✓ |
+| `restricted_by_admin_private_details` | ✗ | ✗ | ✓ | ✓ |
+
+## Use Cases
+
+- **Profile Pages**: Display user information
+- **User Management**: Review user details
+- **Personalization**: Load user preferences
+- **Access Control**: Check user permissions
+- **Analytics**: Track user activity
+
+## Related Endpoints
+
+- [List Users](/api/users/list) - Get all users
+- [Update User](/api/users/update) - Modify user data
+- [Delete User](/api/users/delete) - Remove user

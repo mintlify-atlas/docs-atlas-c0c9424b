@@ -1,0 +1,563 @@
+---
+title: Team Permissions
+description: Fine-grained permission system for team access control in Stack Auth
+---
+
+# Team Permissions
+
+Stack Auth provides a powerful, fine-grained permission system for teams. Permissions can be granted individually or grouped together, and support recursive permission hierarchies.
+
+## Permission System Overview
+
+The permission system has two main components:
+
+1. **Permission Definitions**: Define what permissions exist and how they relate to each other
+2. **Permission Grants**: Assign permissions to specific users within teams
+
+## System Permissions
+
+Stack Auth includes built-in system permissions for common team operations:
+
+From `apps/backend/src/lib/permissions.tsx:13`:
+
+```typescript
+const teamSystemPermissionMap: Record<string, string> = {
+  "$update_team": "Update the team information",
+  "$delete_team": "Delete the team",
+  "$read_members": "Read and list the other members of the team",
+  "$remove_members": "Remove other members from the team",
+  "$invite_members": "Invite other users to the team",
+  "$manage_api_keys": "Create and manage API keys for the team",
+};
+```
+
+These permissions are prefixed with `$` to indicate they're system-defined and cannot be deleted.
+
+## Creating Permission Definitions
+
+Define custom permissions for your application:
+
+```typescript
+POST /api/latest/team-permission-definitions
+```
+
+```typescript
+const permission = await stackServerApp.createTeamPermissionDefinition({
+  id: "edit_documents",
+  description: "Edit team documents",
+  contained_permission_ids: [] // Can contain other permissions
+});
+```
+
+### Hierarchical Permissions
+
+Permissions can contain other permissions, creating a hierarchy:
+
+```typescript
+// Create a base permission
+await stackServerApp.createTeamPermissionDefinition({
+  id: "view_documents",
+  description: "View team documents"
+});
+
+// Create a permission that includes the base permission
+await stackServerApp.createTeamPermissionDefinition({
+  id: "edit_documents",
+  description: "Edit team documents",
+  contained_permission_ids: ["view_documents"]
+});
+
+// Create an admin permission that includes everything
+await stackServerApp.createTeamPermissionDefinition({
+  id: "admin",
+  description: "Full team admin access",
+  contained_permission_ids: [
+    "$update_team",
+    "$delete_team",
+    "$read_members",
+    "$remove_members",
+    "$invite_members",
+    "edit_documents" // This also grants view_documents
+  ]
+});
+```
+
+## Granting Permissions
+
+Assign permissions to users within a team:
+
+```typescript
+POST /api/latest/team-permissions/{team_id}/{user_id}/{permission_id}
+```
+
+```typescript
+await stackServerApp.grantTeamPermission({
+  team_id: "team-uuid",
+  user_id: "user-uuid",
+  permission_id: "edit_documents"
+});
+```
+
+From `apps/backend/src/lib/permissions.tsx:97`:
+
+```typescript
+export async function grantTeamPermission(
+  tx: PrismaTransaction,
+  options: {
+    tenancy: Tenancy,
+    teamId: string,
+    userId: string,
+    permissionId: string,
+  }
+) {
+  // Sanity check: make sure that the permission exists
+  const permissionDefinition = getOrUndefined(
+    options.tenancy.config.rbac.permissions, 
+    options.permissionId
+  );
+  
+  if (permissionDefinition === undefined) {
+    if (!has(teamSystemPermissionMap, options.permissionId)) {
+      throw new KnownErrors.PermissionNotFound(options.permissionId);
+    }
+  } else if (permissionDefinition.scope !== "team") {
+    throw new KnownErrors.PermissionScopeMismatch(
+      options.permissionId, 
+      "team", 
+      permissionDefinition.scope ?? null
+    );
+  }
+  
+  await tx.teamMemberDirectPermission.upsert({
+    where: {
+      tenancyId_projectUserId_teamId_permissionId: {
+        tenancyId: options.tenancy.id,
+        projectUserId: options.userId,
+        teamId: options.teamId,
+        permissionId: options.permissionId,
+      },
+    },
+    create: {
+      tenancyId: options.tenancy.id,
+      projectUserId: options.userId,
+      teamId: options.teamId,
+      permissionId: options.permissionId,
+    },
+    update: {},
+  });
+  
+  return {
+    id: options.permissionId,
+    user_id: options.userId,
+    team_id: options.teamId,
+  };
+}
+```
+
+## Revoking Permissions
+
+Remove a permission from a user:
+
+```typescript
+DELETE /api/latest/team-permissions/{team_id}/{user_id}/{permission_id}
+```
+
+```typescript
+await stackServerApp.revokeTeamPermission({
+  team_id: "team-uuid",
+  user_id: "user-uuid",
+  permission_id: "edit_documents"
+});
+```
+
+## Listing Permissions
+
+List permissions with various filters:
+
+```typescript
+GET /api/latest/team-permissions?team_id={team_id}&user_id={user_id}&recursive={true|false}
+```
+
+### Filter Options
+
+- `team_id` - Filter by specific team
+- `user_id` - Filter by specific user (use `me` for current user)
+- `permission_id` - Filter by specific permission
+- `recursive` - Include permissions granted via contained permissions
+
+### Examples
+
+```typescript
+// List all permissions for a user in a team (direct only)
+const directPermissions = await stackServerApp.listTeamPermissions({
+  team_id: "team-uuid",
+  user_id: "user-uuid",
+  recursive: false
+});
+
+// List all permissions for a user (including inherited)
+const allPermissions = await stackServerApp.listTeamPermissions({
+  team_id: "team-uuid",
+  user_id: "user-uuid",
+  recursive: true
+});
+
+// Check if user has a specific permission
+const hasPermission = await stackServerApp.listTeamPermissions({
+  team_id: "team-uuid",
+  user_id: "user-uuid",
+  permission_id: "edit_documents",
+  recursive: true
+});
+
+const canEdit = hasPermission.items.length > 0;
+```
+
+## Recursive Permission Resolution
+
+From `apps/backend/src/lib/permissions.tsx:28`:
+
+```typescript
+export async function listPermissions(
+  tx: PrismaTransaction,
+  options: {
+    tenancy: Tenancy,
+    userId?: string,
+    permissionId?: string,
+    recursive: boolean,
+    scope: "team",
+    teamId?: string,
+  }
+) {
+  const permissionDefs = await listPermissionDefinitions({
+    scope: options.scope,
+    tenancy: options.tenancy,
+  });
+  
+  const permissionsMap = new Map(permissionDefs.map(p => [p.id, p]));
+  
+  // Get direct permissions from database
+  const results = await tx.teamMemberDirectPermission.findMany({
+    where: {
+      tenancyId: options.tenancy.id,
+      projectUserId: options.userId,
+      teamId: options.teamId
+    },
+  });
+  
+  const finalResults = [];
+  
+  // Process each user's permissions
+  for (const groupedResults of groupedBy) {
+    const idsToProcess = groupedResults.map(p => p.permissionId);
+    const result = new Map();
+    
+    // Expand permissions recursively
+    while (idsToProcess.length > 0) {
+      const currentId = idsToProcess.pop();
+      const current = permissionsMap.get(currentId);
+      
+      if (!current || result.has(current.id)) continue;
+      
+      result.set(current.id, current);
+      
+      if (options.recursive) {
+        // Add contained permissions to be processed
+        idsToProcess.push(...current.contained_permission_ids);
+      }
+    }
+    
+    finalResults.push(...result.values());
+  }
+  
+  return finalResults;
+}
+```
+
+## Database Schema
+
+### Permission Definitions
+
+Permission definitions are stored in your project configuration:
+
+```typescript
+// In config
+{
+  rbac: {
+    permissions: {
+      "edit_documents": {
+        scope: "team",
+        description: "Edit team documents",
+        containedPermissionIds: {
+          "view_documents": true
+        }
+      }
+    }
+  }
+}
+```
+
+### Permission Grants
+
+```prisma
+model TeamMemberDirectPermission {
+  id            String @id @default(uuid()) @db.Uuid
+  tenancyId     String @db.Uuid
+  projectUserId String @db.Uuid
+  teamId        String @db.Uuid
+  permissionId  String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  teamMember TeamMember @relation(
+    fields: [tenancyId, projectUserId, teamId],
+    references: [tenancyId, projectUserId, teamId],
+    onDelete: Cascade
+  )
+  
+  @@unique([tenancyId, projectUserId, teamId, permissionId])
+}
+```
+
+## Checking Permissions in Code
+
+### Server-Side
+
+```typescript
+import { stackServerApp } from './stack';
+
+async function canUserEditDocuments(
+  teamId: string, 
+  userId: string
+): Promise<boolean> {
+  const permissions = await stackServerApp.listTeamPermissions({
+    team_id: teamId,
+    user_id: userId,
+    permission_id: "edit_documents",
+    recursive: true // Check including inherited permissions
+  });
+  
+  return permissions.items.length > 0;
+}
+```
+
+### Client-Side
+
+```typescript
+import { useUser } from '@stackframe/stack';
+
+function DocumentEditor({ teamId }: { teamId: string }) {
+  const user = useUser({ or: 'redirect' });
+  const [canEdit, setCanEdit] = useState(false);
+  
+  useEffect(() => {
+    async function checkPermission() {
+      const permissions = await stackApp.listTeamPermissions({
+        team_id: teamId,
+        user_id: 'me',
+        permission_id: 'edit_documents',
+        recursive: true
+      });
+      setCanEdit(permissions.items.length > 0);
+    }
+    checkPermission();
+  }, [teamId]);
+  
+  if (!canEdit) {
+    return <div>You don't have permission to edit documents</div>;
+  }
+  
+  return <DocumentEditorUI />;
+}
+```
+
+## Permission Scopes
+
+Stack Auth supports two permission scopes:
+
+1. **team** - Permissions scoped to a specific team
+2. **project** - Permissions scoped to the entire project
+
+From `apps/backend/src/lib/permissions.tsx:106`:
+
+```typescript
+if (permissionDefinition.scope !== "team") {
+  throw new KnownErrors.PermissionScopeMismatch(
+    options.permissionId, 
+    "team", 
+    permissionDefinition.scope ?? null
+  );
+}
+```
+
+Team permissions must have `scope: "team"` in their definition.
+
+## Updating Permission Definitions
+
+You can update existing permission definitions:
+
+```typescript
+PATCH /api/latest/team-permission-definitions/{permission_id}
+```
+
+```typescript
+await stackServerApp.updateTeamPermissionDefinition({
+  permission_id: "edit_documents",
+  id: "edit_documents", // Can rename by changing this
+  description: "Edit and publish team documents",
+  contained_permission_ids: [
+    "view_documents",
+    "view_analytics" // Add more contained permissions
+  ]
+});
+```
+
+**Important**: When renaming a permission (changing the `id`), all existing grants are automatically updated to use the new ID.
+
+## Deleting Permission Definitions
+
+```typescript
+DELETE /api/latest/team-permission-definitions/{permission_id}
+```
+
+```typescript
+await stackServerApp.deleteTeamPermissionDefinition({
+  permission_id: "edit_documents"
+});
+```
+
+**Warning**: Deleting a permission definition automatically revokes it from all users who have it.
+
+## Default Permissions
+
+Configure which permissions are automatically granted to team creators and members:
+
+```typescript
+{
+  rbac: {
+    defaultPermissions: {
+      teamCreator: {
+        "$update_team": true,
+        "$delete_team": true,
+        "$read_members": true,
+        "$remove_members": true,
+        "$invite_members": true,
+        "admin": true // Custom permission
+      },
+      teamMember: {
+        "$read_members": true,
+        "view_documents": true // Custom permission
+      }
+    }
+  }
+}
+```
+
+## Webhooks
+
+Permission changes trigger webhooks:
+
+- `team.permission_created` - When a permission is granted
+- `team.permission_deleted` - When a permission is revoked
+
+```typescript
+// Example webhook payload
+{
+  "type": "team.permission_created",
+  "data": {
+    "id": "edit_documents",
+    "team_id": "team-uuid",
+    "user_id": "user-uuid"
+  }
+}
+```
+
+## Best Practices
+
+1. **Use Hierarchical Permissions**: Group related permissions together
+2. **Name Consistently**: Use clear, descriptive names like `edit_documents` not `ed_doc`
+3. **System Permissions**: Use system permissions (`$update_team`, etc.) for core team operations
+4. **Check Recursively**: When checking permissions, use `recursive: true` to include inherited permissions
+5. **Audit Regularly**: Periodically review permission grants to ensure they're still appropriate
+6. **Least Privilege**: Only grant the minimum permissions needed
+
+## Common Patterns
+
+### Role-Like Permissions
+
+```typescript
+// Create role-like permission groups
+const roles = {
+  admin: [
+    "$update_team",
+    "$delete_team",
+    "$read_members",
+    "$remove_members",
+    "$invite_members"
+  ],
+  editor: [
+    "$read_members",
+    "edit_documents",
+    "view_analytics"
+  ],
+  viewer: [
+    "$read_members",
+    "view_documents"
+  ]
+};
+
+// Grant a "role"
+async function assignRole(
+  teamId: string, 
+  userId: string, 
+  role: keyof typeof roles
+) {
+  for (const permission of roles[role]) {
+    await stackServerApp.grantTeamPermission({
+      team_id: teamId,
+      user_id: userId,
+      permission_id: permission
+    });
+  }
+}
+```
+
+### Permission Middleware
+
+```typescript
+// Express/Next.js middleware
+async function requireTeamPermission(
+  teamId: string,
+  permissionId: string
+) {
+  return async (req, res, next) => {
+    const user = await stackServerApp.getUser(
+      req.headers['x-stack-access-token']
+    );
+    
+    const permissions = await stackServerApp.listTeamPermissions({
+      team_id: teamId,
+      user_id: user.id,
+      permission_id: permissionId,
+      recursive: true
+    });
+    
+    if (permissions.items.length === 0) {
+      return res.status(403).json({ error: "Forbidden" });
+    }
+    
+    next();
+  };
+}
+
+// Usage
+app.post(
+  '/api/teams/:teamId/documents',
+  requireTeamPermission(':teamId', 'edit_documents'),
+  createDocument
+);
+```
+
+See also:
+- [Team Roles](/teams/roles) - Understanding member types and default permissions
+- [Team Overview](/teams/overview) - General team concepts

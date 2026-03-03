@@ -1,0 +1,160 @@
+---
+title: Teams & Organizations Overview
+description: Learn how to implement multi-tenant organizations and team collaboration in your application with Stack Auth
+---
+
+# Teams & Organizations
+
+Stack Auth provides comprehensive team and organization management capabilities, allowing you to build multi-tenant applications with role-based access control, team invitations, and member management.
+
+## What are Teams?
+
+Teams (also called organizations) are groups of users that can collaborate within your application. Each team has:
+
+- **Members**: Users who belong to the team
+- **Permissions**: Fine-grained access control for team resources
+- **Metadata**: Custom data you can attach to teams
+- **Invitations**: Email-based system for adding new members
+
+## Database Schema
+
+Teams are stored with the following structure:
+
+```prisma
+model Team {
+  teamId              String   @db.Uuid
+  tenancyId           String   @db.Uuid
+  displayName         String
+  profileImageUrl     String?
+  clientMetadata      Json?
+  clientReadOnlyMetadata Json?
+  serverMetadata      Json?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  
+  teamMembers         TeamMember[]
+}
+
+model TeamMember {
+  tenancyId       String @db.Uuid
+  projectUserId   String @db.Uuid
+  teamId          String @db.Uuid
+  displayName     String?
+  profileImageUrl String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  isSelected      BooleanTrue?
+  
+  teamMemberDirectPermissions TeamMemberDirectPermission[]
+}
+```
+
+## Core Features
+
+### Team Creation
+
+Create teams with automatic creator membership:
+
+```typescript
+// Create a team and add current user as creator
+const team = await stackServerApp.createTeam({
+  displayName: "My Organization",
+  creator_user_id: "me"
+});
+```
+
+### Team Membership
+
+Add and remove users from teams:
+
+```typescript
+// Add a user to a team
+await stackServerApp.addTeamMember({
+  team_id: "team-uuid",
+  user_id: "user-uuid"
+});
+
+// Remove a user from a team
+await stackServerApp.removeTeamMember({
+  team_id: "team-uuid",
+  user_id: "user-uuid"
+});
+```
+
+### List User's Teams
+
+Retrieve all teams a user belongs to:
+
+```typescript
+// List teams for current user
+const teams = await stackServerApp.listTeams({
+  user_id: "me"
+});
+
+// List all teams (server-side only)
+const allTeams = await stackServerApp.listTeams();
+```
+
+## API Endpoints
+
+### Teams CRUD
+
+- `GET /api/latest/teams` - List teams
+- `POST /api/latest/teams` - Create a team
+- `GET /api/latest/teams/{team_id}` - Get team details
+- `PATCH /api/latest/teams/{team_id}` - Update team
+- `DELETE /api/latest/teams/{team_id}` - Delete team
+
+### Team Memberships
+
+- `POST /api/latest/team-memberships/{team_id}/{user_id}` - Add member
+- `DELETE /api/latest/team-memberships/{team_id}/{user_id}` - Remove member
+
+See also:
+- [Team Invitations](/teams/invitations) - Email-based team invitations
+- [Team Roles](/teams/roles) - Role-based access control
+- [Team Permissions](/teams/permissions) - Fine-grained permission system
+
+## Configuration
+
+Enable client-side team creation in your project configuration:
+
+```typescript
+// In your Stack dashboard or config
+{
+  teams: {
+    allowClientTeamCreation: true
+  }
+}
+```
+
+## System Permissions
+
+Stack Auth includes built-in team permissions:
+
+- `$update_team` - Update team information
+- `$delete_team` - Delete the team
+- `$read_members` - Read and list team members
+- `$remove_members` - Remove members from the team
+- `$invite_members` - Invite new users to the team
+- `$manage_api_keys` - Create and manage team API keys
+
+## Metadata Types
+
+Teams support three types of metadata:
+
+- **clientMetadata**: Readable and writable by clients
+- **clientReadOnlyMetadata**: Readable by clients, writable only by server
+- **serverMetadata**: Only accessible server-side
+
+```typescript
+const team = await stackServerApp.updateTeam({
+  team_id: "team-uuid",
+  client_metadata: { plan: "pro" },
+  server_metadata: { stripeCustomerId: "cus_xxx" }
+});
+```
+
+## Multi-Tenancy
+
+Teams are automatically scoped to your project and branch through the tenancy system. Each team belongs to a specific tenancy, ensuring data isolation between projects.

@@ -1,0 +1,381 @@
+---
+title: User Permissions
+description: Role-based access control (RBAC) and permission management in Stack Auth
+---
+
+Stack Auth provides a flexible permission system with both project-level and team-level permissions. Permissions can be granted directly to users or inherited through hierarchical permission definitions.
+
+## Permission Scopes
+
+### Project Permissions
+
+Project-level permissions apply across the entire project:
+
+```typescript
+interface ProjectPermission {
+  id: string;           // Permission identifier
+  user_id: string;      // User who has this permission
+}
+```
+
+### Team Permissions
+
+Team-level permissions are scoped to specific teams:
+
+```typescript
+interface TeamPermission {
+  id: string;           // Permission identifier
+  user_id: string;      // User who has this permission
+  team_id: string;      // Team this permission applies to
+}
+```
+
+## Permission Definitions
+
+### Creating Permission Definitions
+
+Define custom permissions in your project:
+
+```http
+POST /api/latest/project-permission-definitions
+
+{
+  "id": "admin",
+  "description": "Full administrative access",
+  "contained_permission_ids": ["read", "write", "delete"]
+}
+```
+
+**For team permissions:**
+```http
+POST /api/latest/team-permission-definitions
+
+{
+  "id": "team_admin",
+  "description": "Team administrator",
+  "contained_permission_ids": ["$update_team", "$invite_members"]
+}
+```
+
+### Permission Hierarchy
+
+Permissions can contain other permissions, creating a hierarchy:
+
+```json
+{
+  "admin": {
+    "description": "Administrator",
+    "contained_permission_ids": ["read", "write", "delete"]
+  },
+  "read": {
+    "description": "Read access"
+  },
+  "write": {
+    "description": "Write access",
+    "contained_permission_ids": ["read"]
+  },
+  "delete": {
+    "description": "Delete access",
+    "contained_permission_ids": ["write"]
+  }
+}
+```
+
+When checking permissions with `recursive: true`, users with "admin" automatically have "read", "write", and "delete".
+
+## System Team Permissions
+
+Stack Auth provides built-in team permissions:
+
+- **$update_team**: Update team information
+- **$delete_team**: Delete the team
+- **$read_members**: Read and list other team members
+- **$remove_members**: Remove other members from the team
+- **$invite_members**: Invite other users to the team
+- **$manage_api_keys**: Create and manage API keys for the team
+
+These are automatically available and don't need to be defined.
+
+## Granting Permissions
+
+### Grant Project Permission
+
+```http
+POST /api/latest/project-permissions
+
+{
+  "user_id": "user-uuid",
+  "permission_id": "admin"
+}
+```
+
+**Server-side:**
+```typescript
+import { grantProjectPermission } from '@/lib/permissions';
+
+await grantProjectPermission(tx, {
+  tenancy,
+  userId: 'user-uuid',
+  permissionId: 'admin'
+});
+```
+
+### Grant Team Permission
+
+```http
+POST /api/latest/team-permissions
+
+{
+  "user_id": "user-uuid",
+  "team_id": "team-uuid",
+  "permission_id": "$update_team"
+}
+```
+
+**Server-side:**
+```typescript
+import { grantTeamPermission } from '@/lib/permissions';
+
+await grantTeamPermission(tx, {
+  tenancy,
+  teamId: 'team-uuid',
+  userId: 'user-uuid',
+  permissionId: '$update_team'
+});
+```
+
+## Revoking Permissions
+
+### Revoke Project Permission
+
+```http
+DELETE /api/latest/project-permissions/{user_id}/{permission_id}
+```
+
+### Revoke Team Permission
+
+```http
+DELETE /api/latest/team-permissions/{team_id}/{user_id}/{permission_id}
+```
+
+## Listing Permissions
+
+### List User's Project Permissions
+
+```http
+GET /api/latest/project-permissions?user_id={user_id}&recursive=true
+```
+
+**Query Parameters:**
+- `user_id`: Filter by user
+- `permission_id`: Filter by specific permission
+- `recursive`: Include inherited permissions from contained_permission_ids
+
+### List User's Team Permissions
+
+```http
+GET /api/latest/team-permissions?user_id={user_id}&team_id={team_id}&recursive=true
+```
+
+## Default Permissions
+
+Stack Auth can automatically grant permissions to new users:
+
+### Sign-Up Permissions
+
+Granted when a user signs up:
+
+```typescript
+config.rbac.defaultPermissions.signUp = {
+  "basic_access": true,
+  "read": true
+};
+```
+
+Implementation in `users/crud.tsx`:
+```typescript
+await grantDefaultProjectPermissions(tx, {
+  tenancy,
+  userId: newUser.projectUserId
+});
+```
+
+### Team Creator Permissions
+
+Granted when a user creates a team:
+
+```typescript
+config.rbac.defaultPermissions.teamCreator = {
+  "$update_team": true,
+  "$delete_team": true,
+  "$invite_members": true,
+  "$manage_api_keys": true
+};
+```
+
+### Team Member Permissions
+
+Granted when a user joins a team:
+
+```typescript
+config.rbac.defaultPermissions.teamMember = {
+  "$read_members": true
+};
+```
+
+## Checking Permissions
+
+### Server-side
+
+```typescript
+import { listPermissions } from '@/lib/permissions';
+
+const permissions = await listPermissions(tx, {
+  tenancy,
+  userId: 'user-uuid',
+  scope: 'project',
+  recursive: true
+});
+
+const hasAdmin = permissions.some(p => p.id === 'admin');
+```
+
+### Team Permissions
+
+```typescript
+const teamPermissions = await listPermissions(tx, {
+  tenancy,
+  userId: 'user-uuid',
+  teamId: 'team-uuid',
+  scope: 'team',
+  recursive: true
+});
+```
+
+## Permission Schema (Prisma)
+
+### Project User Direct Permissions
+
+```prisma
+model ProjectUserDirectPermission {
+  id            String   @id @default(uuid())
+  tenancyId     String
+  projectUserId String
+  permissionId  String
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  projectUser ProjectUser @relation(...)
+  
+  @@unique([tenancyId, projectUserId, permissionId])
+}
+```
+
+### Team Member Direct Permissions
+
+```prisma
+model TeamMemberDirectPermission {
+  id            String   @id @default(uuid())
+  tenancyId     String
+  projectUserId String
+  teamId        String
+  permissionId  String
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  teamMember TeamMember @relation(...)
+  
+  @@unique([tenancyId, projectUserId, teamId, permissionId])
+}
+```
+
+## Configuration
+
+Permissions are configured in the environment config:
+
+```typescript
+config.rbac = {
+  permissions: {
+    "admin": {
+      scope: "project",
+      description: "Administrator access",
+      containedPermissionIds: {
+        "read": true,
+        "write": true
+      }
+    },
+    "team_owner": {
+      scope: "team",
+      description: "Team owner",
+      containedPermissionIds: {
+        "$update_team": true,
+        "$delete_team": true
+      }
+    }
+  },
+  defaultPermissions: {
+    signUp: { "basic_access": true },
+    teamCreator: { "$update_team": true },
+    teamMember: { "$read_members": true }
+  }
+};
+```
+
+## Managing Permissions in Dashboard
+
+The dashboard provides UI for managing permissions:
+
+1. Navigate to a user's profile
+2. Go to the "Permissions" tab
+3. View current permissions (direct and inherited)
+4. Grant or revoke permissions
+5. Create custom permission definitions
+
+## Error Handling
+
+### Permission Not Found
+
+```typescript
+try {
+  await grantProjectPermission(tx, {
+    tenancy,
+    userId,
+    permissionId: 'invalid'
+  });
+} catch (e) {
+  if (KnownErrors.PermissionNotFound.isInstance(e)) {
+    console.error('Permission does not exist');
+  }
+}
+```
+
+### Permission Scope Mismatch
+
+```typescript
+if (permissionDefinition.scope !== "team") {
+  throw new KnownErrors.PermissionScopeMismatch(
+    permissionId,
+    "team",
+    permissionDefinition.scope
+  );
+}
+```
+
+## Best Practices
+
+1. **Use Hierarchies**: Create permission hierarchies to reduce management overhead
+2. **System Permissions**: Leverage built-in system permissions for teams
+3. **Default Permissions**: Set sensible defaults for new users and team members
+4. **Recursive Checks**: Use `recursive: true` when checking permissions to include inherited permissions
+5. **Scope Appropriately**: Use project permissions for global access, team permissions for team-specific access
+6. **Document Permissions**: Provide clear descriptions for custom permissions
+7. **Minimal Permissions**: Grant minimum necessary permissions (principle of least privilege)
+8. **Audit Regularly**: Periodically review granted permissions
+
+## Next Steps
+
+- [User Impersonation](/users/impersonation)
+- [Team Management](/teams/overview)
+- [API Authentication](/api/authentication)

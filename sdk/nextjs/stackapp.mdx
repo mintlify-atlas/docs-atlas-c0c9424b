@@ -1,0 +1,257 @@
+---
+title: StackApp Classes
+description: Configure StackServerApp and StackClientApp for Next.js applications
+---
+
+Stack Auth provides specialized app classes for Next.js server and client environments.
+
+## StackServerApp
+
+The `StackServerApp` class provides server-side authentication with access to user management APIs.
+
+### Constructor Options
+
+<ParamField path="tokenStore" type="string" required>
+  Token storage mechanism. Use `"nextjs-cookie"` for Next.js applications.
+</ParamField>
+
+<ParamField path="projectId" type="string">
+  Your Stack Auth project ID. Defaults to `NEXT_PUBLIC_STACK_PROJECT_ID` environment variable.
+</ParamField>
+
+<ParamField path="publishableClientKey" type="string">
+  Your publishable client key. Defaults to `NEXT_PUBLIC_STACK_PUBLISHABLE_CLIENT_KEY`.
+</ParamField>
+
+<ParamField path="secretServerKey" type="string">
+  Your secret server key. Defaults to `STACK_SECRET_SERVER_KEY` environment variable.
+</ParamField>
+
+<ParamField path="urls" type="object">
+  Custom URL configuration for authentication pages.
+  
+  <Expandable title="properties">
+    <ParamField path="signIn" type="string" default="/handler/sign-in">
+      Sign in page URL
+    </ParamField>
+    <ParamField path="signUp" type="string" default="/handler/sign-up">
+      Sign up page URL
+    </ParamField>
+    <ParamField path="accountSettings" type="string" default="/handler/account-settings">
+      Account settings page URL
+    </ParamField>
+    <ParamField path="afterSignIn" type="string" default="/">
+      Redirect URL after successful sign in
+    </ParamField>
+    <ParamField path="afterSignUp" type="string" default="/">
+      Redirect URL after successful sign up
+    </ParamField>
+    <ParamField path="afterSignOut" type="string" default="/">
+      Redirect URL after sign out
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### Example
+
+```tsx
+// stack.ts
+import "server-only";
+import { StackServerApp } from "@stackframe/stack";
+
+export const stackServerApp = new StackServerApp({
+  tokenStore: "nextjs-cookie",
+  urls: {
+    accountSettings: '/settings',
+    afterSignIn: '/dashboard',
+    afterSignUp: '/onboarding',
+  }
+});
+```
+
+## Core Methods
+
+### getUser()
+
+Retrieve the current authenticated user on the server.
+
+```tsx
+// app/page.tsx
+import { stackServerApp } from './stack';
+
+export default async function Page() {
+  const user = await stackServerApp.getUser();
+  
+  if (!user) {
+    return <div>Not signed in</div>;
+  }
+  
+  return <div>Welcome, {user.displayName}!</div>;
+}
+```
+
+<ParamField path="options" type="object">
+  <Expandable title="properties">
+    <ParamField path="or" type="'redirect' | 'throw' | 'anonymous'">
+      Behavior when user is not authenticated:
+      - `'redirect'`: Redirect to sign in page
+      - `'throw'`: Throw an error
+      - `'anonymous'`: Return anonymous user
+    </ParamField>
+    <ParamField path="tokenStore" type="TokenStore">
+      Override default token store
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+**Returns:** `Promise<CurrentServerUser | null>`
+
+### createUser()
+
+Create a new user programmatically.
+
+```tsx
+const newUser = await stackServerApp.createUser({
+  primaryEmail: 'user@example.com',
+  password: 'secure_password',
+  displayName: 'John Doe',
+});
+```
+
+<ParamField path="options" type="object" required>
+  <Expandable title="properties">
+    <ParamField path="primaryEmail" type="string" required>
+      User's primary email address
+    </ParamField>
+    <ParamField path="password" type="string">
+      User's password (if using credential authentication)
+    </ParamField>
+    <ParamField path="displayName" type="string">
+      User's display name
+    </ParamField>
+    <ParamField path="profileImageUrl" type="string">
+      URL to user's profile image
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+**Returns:** `Promise<ServerUser>`
+
+### listUsers()
+
+List all users in the project.
+
+```tsx
+const users = await stackServerApp.listUsers({
+  limit: 50,
+  orderBy: 'createdAt',
+});
+
+console.log(`Found ${users.length} users`);
+console.log(`Next cursor: ${users.nextCursor}`);
+```
+
+<ParamField path="options" type="object">
+  <Expandable title="properties">
+    <ParamField path="limit" type="number" default="25">
+      Maximum number of users to return
+    </ParamField>
+    <ParamField path="cursor" type="string">
+      Pagination cursor from previous response
+    </ParamField>
+    <ParamField path="orderBy" type="'createdAt' | 'signedUpAt'" default="'createdAt'">
+      Field to sort by
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+**Returns:** `Promise<ServerUser[] & { nextCursor: string | null }>`
+
+### createTeam()
+
+Create a new team.
+
+```tsx
+const team = await stackServerApp.createTeam({
+  displayName: 'Engineering Team',
+});
+```
+
+<ParamField path="data" type="object" required>
+  <Expandable title="properties">
+    <ParamField path="displayName" type="string" required>
+      Team's display name
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+**Returns:** `Promise<ServerTeam>`
+
+### sendEmail()
+
+Send a custom email using Stack Auth's email service.
+
+```tsx
+await stackServerApp.sendEmail({
+  to: 'user@example.com',
+  subject: 'Welcome!',
+  html: '<p>Welcome to our app!</p>',
+});
+```
+
+<ParamField path="options" type="object" required>
+  <Expandable title="properties">
+    <ParamField path="to" type="string" required>
+      Recipient email address
+    </ParamField>
+    <ParamField path="subject" type="string" required>
+      Email subject line
+    </ParamField>
+    <ParamField path="html" type="string" required>
+      HTML content of the email
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+**Returns:** `Promise<void>`
+
+## StackClientApp
+
+For client-side usage in React components, see the [React SDK documentation](/sdk/react/overview).
+
+## StackAdminApp
+
+The `StackAdminApp` extends `StackServerApp` with full administrative capabilities.
+
+### Constructor Options
+
+Includes all `StackServerApp` options plus:
+
+<ParamField path="superSecretAdminKey" type="string">
+  Your super secret admin key. Defaults to `STACK_SUPER_SECRET_ADMIN_KEY` environment variable.
+</ParamField>
+
+### Example
+
+```tsx
+import "server-only";
+import { StackAdminApp } from "@stackframe/stack";
+
+export const stackAdminApp = new StackAdminApp({
+  tokenStore: "nextjs-cookie",
+  superSecretAdminKey: process.env.STACK_SUPER_SECRET_ADMIN_KEY,
+});
+```
+
+### Admin Methods
+
+Additional methods available on `StackAdminApp`:
+
+- `createInternalApiKey()` - Create API keys
+- `createTeamPermissionDefinition()` - Define team permissions
+- `createProjectPermissionDefinition()` - Define project permissions
+- `sendTestEmail()` - Send test emails
+- `listSentEmails()` - View email history
+- `queryAnalytics()` - Query analytics data
+
+See the [API Reference](/api/overview) for complete documentation.

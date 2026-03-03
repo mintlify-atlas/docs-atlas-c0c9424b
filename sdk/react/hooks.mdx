@@ -1,0 +1,371 @@
+---
+title: React Hooks
+description: Authentication and user management hooks for React applications
+---
+
+Stack Auth provides React hooks for accessing authentication state and performing user operations.
+
+## useUser
+
+Get the current authenticated user.
+
+```tsx
+import { useUser } from '@stackframe/react';
+
+function UserProfile() {
+  const user = useUser();
+  
+  if (!user) {
+    return <div>Not signed in</div>;
+  }
+  
+  return (
+    <div>
+      <h1>{user.displayName}</h1>
+      <p>{user.primaryEmail}</p>
+    </div>
+  );
+}
+```
+
+### Options
+
+<ParamField path="or" type="'redirect' | 'throw'">
+  Behavior when user is not authenticated:
+  - `'redirect'`: Redirect to sign in page
+  - `'throw'`: Throw an error
+</ParamField>
+
+### Redirect Example
+
+```tsx
+function ProtectedPage() {
+  const user = useUser({ or: 'redirect' });
+  
+  // user is always defined here
+  return <div>Welcome, {user.displayName}!</div>;
+}
+```
+
+### Return Type
+
+**Returns:** `CurrentUser | null`
+
+<Expandable title="CurrentUser properties">
+  <ResponseField name="id" type="string">
+    Unique user identifier
+  </ResponseField>
+  
+  <ResponseField name="displayName" type="string | null">
+    User's display name
+  </ResponseField>
+  
+  <ResponseField name="primaryEmail" type="string | null">
+    User's primary email address
+  </ResponseField>
+  
+  <ResponseField name="primaryEmailVerified" type="boolean">
+    Whether the primary email is verified
+  </ResponseField>
+  
+  <ResponseField name="profileImageUrl" type="string | null">
+    URL to user's profile image
+  </ResponseField>
+  
+  <ResponseField name="signedUpAt" type="Date">
+    When the user signed up
+  </ResponseField>
+  
+  <ResponseField name="clientMetadata" type="object">
+    Custom client-side metadata
+  </ResponseField>
+  
+  <ResponseField name="update" type="function">
+    Update user properties
+  </ResponseField>
+  
+  <ResponseField name="delete" type="function">
+    Delete the user account
+  </ResponseField>
+  
+  <ResponseField name="signOut" type="function">
+    Sign out the current user
+  </ResponseField>
+</Expandable>
+
+## useStackApp
+
+Access the Stack app instance.
+
+```tsx
+import { useStackApp } from '@stackframe/react';
+
+function SignInButton() {
+  const app = useStackApp();
+  
+  return (
+    <button onClick={() => app.redirectToSignIn()}>
+      Sign In
+    </button>
+  );
+}
+```
+
+**Returns:** `StackClientApp`
+
+### Common App Methods
+
+<ResponseField name="redirectToSignIn" type="() => Promise<void>">
+  Redirect to the sign in page
+</ResponseField>
+
+<ResponseField name="redirectToSignUp" type="() => Promise<void>">
+  Redirect to the sign up page
+</ResponseField>
+
+<ResponseField name="redirectToAccountSettings" type="() => Promise<void>">
+  Redirect to account settings
+</ResponseField>
+
+<ResponseField name="signInWithOAuth" type="(provider: string) => Promise<void>">
+  Initiate OAuth sign in with a provider (e.g., 'google', 'github')
+</ResponseField>
+
+<ResponseField name="signInWithCredential" type="(options: { email: string, password: string }) => Promise<Result>">
+  Sign in with email and password
+</ResponseField>
+
+<ResponseField name="signUpWithCredential" type="(options: { email: string, password: string }) => Promise<Result>">
+  Sign up with email and password
+</ResponseField>
+
+<ResponseField name="sendMagicLinkEmail" type="(email: string) => Promise<Result>">
+  Send a magic link to the user's email
+</ResponseField>
+
+<ResponseField name="sendForgotPasswordEmail" type="(email: string) => Promise<Result>">
+  Send a password reset email
+</ResponseField>
+
+<ResponseField name="resetPassword" type="(options: { code: string, password: string }) => Promise<Result>">
+  Reset password with verification code
+</ResponseField>
+
+<ResponseField name="verifyEmail" type="(code: string) => Promise<Result>">
+  Verify email with verification code
+</ResponseField>
+
+<ResponseField name="urls" type="HandlerUrls">
+  URLs for authentication pages
+</ResponseField>
+
+## User Methods
+
+### update()
+
+Update user properties:
+
+```tsx
+function UpdateProfile() {
+  const user = useUser({ or: 'redirect' });
+  const [displayName, setDisplayName] = useState(user.displayName || '');
+  
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    await user.update({ displayName });
+  }
+  
+  return (
+    <form onSubmit={handleSubmit}>
+      <input 
+        value={displayName}
+        onChange={e => setDisplayName(e.target.value)}
+      />
+      <button type="submit">Update</button>
+    </form>
+  );
+}
+```
+
+### signOut()
+
+Sign out the current user:
+
+```tsx
+function SignOutButton() {
+  const user = useUser();
+  
+  if (!user) return null;
+  
+  return (
+    <button onClick={() => user.signOut()}>
+      Sign Out
+    </button>
+  );
+}
+```
+
+### delete()
+
+Delete the user account:
+
+```tsx
+function DeleteAccountButton() {
+  const user = useUser({ or: 'redirect' });
+  const [confirming, setConfirming] = useState(false);
+  
+  if (!confirming) {
+    return <button onClick={() => setConfirming(true)}>Delete Account</button>;
+  }
+  
+  return (
+    <div>
+      <p>Are you sure?</p>
+      <button onClick={() => user.delete()}>Yes, Delete</button>
+      <button onClick={() => setConfirming(false)}>Cancel</button>
+    </div>
+  );
+}
+```
+
+## Team Methods
+
+### listTeams()
+
+Get user's teams:
+
+```tsx
+function TeamsList() {
+  const user = useUser({ or: 'redirect' });
+  const [teams, setTeams] = useState([]);
+  
+  useEffect(() => {
+    user.listTeams().then(setTeams);
+  }, [user]);
+  
+  return (
+    <ul>
+      {teams.map(team => (
+        <li key={team.id}>{team.displayName}</li>
+      ))}
+    </ul>
+  );
+}
+```
+
+### getSelectedTeam()
+
+Get the currently selected team:
+
+```tsx
+function SelectedTeam() {
+  const user = useUser({ or: 'redirect' });
+  const selectedTeam = user.getSelectedTeam();
+  
+  if (!selectedTeam) {
+    return <div>No team selected</div>;
+  }
+  
+  return <div>Current team: {selectedTeam.displayName}</div>;
+}
+```
+
+### setSelectedTeam()
+
+Set the selected team:
+
+```tsx
+function TeamSwitcher() {
+  const user = useUser({ or: 'redirect' });
+  const [teams, setTeams] = useState([]);
+  const selectedTeam = user.getSelectedTeam();
+  
+  useEffect(() => {
+    user.listTeams().then(setTeams);
+  }, [user]);
+  
+  return (
+    <select 
+      value={selectedTeam?.id || ''}
+      onChange={e => {
+        const team = teams.find(t => t.id === e.target.value);
+        if (team) user.setSelectedTeam(team);
+      }}
+    >
+      {teams.map(team => (
+        <option key={team.id} value={team.id}>
+          {team.displayName}
+        </option>
+      ))}
+    </select>
+  );
+}
+```
+
+## Permission Methods
+
+### hasPermission()
+
+Check if user has a permission:
+
+```tsx
+function AdminPanel() {
+  const user = useUser({ or: 'redirect' });
+  const [isAdmin, setIsAdmin] = useState(false);
+  
+  useEffect(() => {
+    user.hasPermission('admin').then(setIsAdmin);
+  }, [user]);
+  
+  if (!isAdmin) {
+    return <div>Access denied</div>;
+  }
+  
+  return <div>Admin Panel</div>;
+}
+```
+
+## OAuth Methods
+
+### getConnectedAccounts()
+
+Get connected OAuth accounts:
+
+```tsx
+function ConnectedAccounts() {
+  const user = useUser({ or: 'redirect' });
+  const [accounts, setAccounts] = useState([]);
+  
+  useEffect(() => {
+    user.getConnectedAccounts().then(setAccounts);
+  }, [user]);
+  
+  return (
+    <ul>
+      {accounts.map(account => (
+        <li key={account.id}>
+          {account.providerType}: {account.email}
+        </li>
+      ))}
+    </ul>
+  );
+}
+```
+
+## Best Practices
+
+<Card title="Handle loading states" icon="spinner">
+  Check if `user` is `null` before rendering user-specific content.
+</Card>
+
+<Card title="Use or: 'redirect'" icon="arrow-right">
+  For protected pages, use `useUser({ or: 'redirect' })` to automatically redirect unauthenticated users.
+</Card>
+
+<Card title="Avoid unnecessary rerenders" icon="arrows-rotate">
+  Destructure only the properties you need from the user object.
+</Card>
+
+<Card title="Use TypeScript" icon="code">
+  Enable TypeScript for full type safety and autocomplete.
+</Card>

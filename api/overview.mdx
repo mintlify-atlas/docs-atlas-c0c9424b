@@ -1,0 +1,63 @@
+---
+title: API Overview
+description: Complete reference for Stack Auth REST API endpoints
+---
+
+# API Overview
+
+Stack Auth provides a comprehensive REST API for managing authentication, users, teams, and permissions in your application.
+
+## Base URL
+
+All API requests should be made to:
+
+```
+https://api.stack-auth.com/api/v1
+```
+
+## API Categories
+
+### Authentication Endpoints
+
+Manage user authentication flows including sign-in, sign-up, OAuth, magic links, and multi-factor authentication.
+
+- [Sign In](/api/auth/sign-in) - Password-based authentication
+- [Sign Up](/api/auth/sign-up) - Create new user accounts
+- [Sign Out](/api/auth/sign-out) - Invalidate sessions
+- [OAuth](/api/auth/oauth) - OAuth provider integration
+- [Magic Link](/api/auth/magic-link) - Passwordless email authentication
+- [MFA](/api/auth/mfa) - Multi-factor authentication
+
+### User Management
+
+CRUD operations for user accounts with support for metadata, profile images, and authentication methods.
+
+- [List Users](/api/users/list) - Get all users
+- [Get User](/api/users/get) - Retrieve user details
+- [Create User](/api/users/create) - Create new user
+- [Update User](/api/users/update) - Modify user data
+- [Delete User](/api/users/delete) - Remove user account
+
+### Team Management
+
+Manage teams and team memberships with role-based permissions.
+
+- [List Teams](/api/teams/list) - Get all teams
+- [Get Team](/api/teams/get) - Retrieve team details
+- [Create Team](/api/teams/create) - Create new team
+- [Update Team](/api/teams/update) - Modify team data
+- [Delete Team](/api/teams/delete) - Remove team
+
+### Permissions
+
+Grant and revoke project-level and team-level permissions.
+
+- [Check Permission](/api/permissions/check) - Verify user permissions
+- [Grant Permission](/api/permissions/grant) - Add permissions
+- [Revoke Permission](/api/permissions/revoke) - Remove permissions
+
+## Next Steps
+
+- Learn about [API Authentication](/api/authentication)
+- Explore endpoint references above
+- Check out code examples in each endpoint documentation

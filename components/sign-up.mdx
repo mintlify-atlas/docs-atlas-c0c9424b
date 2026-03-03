@@ -1,0 +1,160 @@
+---
+title: "SignUp"
+description: "A pre-built sign-up component for user registration with multiple authentication methods"
+---
+
+## Overview
+
+The `SignUp` component provides a complete registration interface for new users. It supports multiple authentication methods including OAuth providers, email/password, and magic links, automatically adapting to your project configuration.
+
+## Usage
+
+```tsx
+import { SignUp } from '@stackframe/stack';
+
+export default function SignUpPage() {
+  return <SignUp />;
+}
+```
+
+### Full Page Mode
+
+```tsx
+<SignUp fullPage />
+```
+
+### With Automatic Redirect
+
+```tsx
+<SignUp fullPage automaticRedirect />
+```
+
+## Props
+
+<ParamField path="fullPage" type="boolean" default="false">
+  Renders the component in full-page mode with proper centering and padding. Ideal for standalone registration pages.
+</ParamField>
+
+<ParamField path="automaticRedirect" type="boolean" default="false">
+  Automatically redirects users to the configured URL after successful registration.
+</ParamField>
+
+<ParamField path="noPasswordRepeat" type="boolean" default="false">
+  Disables the password confirmation field in the registration form when using email/password authentication.
+</ParamField>
+
+<ParamField path="extraInfo" type="React.ReactNode">
+  Additional content to display below the sign-up form, such as terms of service or marketing messages.
+</ParamField>
+
+<ParamField path="firstTab" type="'magic-link' | 'password'">
+  Sets the default active tab when both credential and magic link authentication are enabled. Defaults to `'magic-link'`.
+</ParamField>
+
+## Examples
+
+### Basic Sign-Up Page
+
+```tsx
+import { SignUp } from '@stackframe/stack';
+
+export default function SignUpPage() {
+  return (
+    <div className="flex min-h-screen items-center justify-center">
+      <SignUp fullPage />
+    </div>
+  );
+}
+```
+
+### Without Password Confirmation
+
+```tsx
+import { SignUp } from '@stackframe/stack';
+
+export default function SignUpPage() {
+  return <SignUp fullPage noPasswordRepeat />;
+}
+```
+
+### With Terms and Conditions
+
+```tsx
+import { SignUp } from '@stackframe/stack';
+
+export default function SignUpPage() {
+  return (
+    <SignUp 
+      fullPage 
+      automaticRedirect
+      extraInfo={
+        <div className="text-center">
+          <p>By signing up, you agree to our</p>
+          <a href="https://stack-auth.com/terms" className="underline">Terms of Service</a>
+          {' and '}
+          <a href="https://stack-auth.com/privacy" className="underline">Privacy Policy</a>
+        </div>
+      }
+    />
+  );
+}
+```
+
+### Password-First Experience
+
+```tsx
+import { SignUp } from '@stackframe/stack';
+
+export default function SignUpPage() {
+  return <SignUp fullPage firstTab="password" />;
+}
+```
+
+## Features
+
+### Automatic Method Detection
+
+The component automatically displays available registration methods based on your project configuration:
+
+- **OAuth Providers**: Social sign-up with Google, GitHub, Facebook, etc.
+- **Email/Password**: Traditional account creation with credentials
+- **Magic Links**: Passwordless registration via email
+
+### Built-in Validation
+
+- Email format validation
+- Password strength requirements
+- Password confirmation matching (unless disabled with `noPasswordRepeat`)
+- Real-time error messages
+
+### Responsive Layout
+
+Optimized for all screen sizes with a maximum width of 380px for the best user experience.
+
+### Smart Behavior
+
+- Displays "sign-up disabled" message when registration is not enabled
+- Shows "already signed in" message for authenticated users
+- Provides automatic link to sign-in page for existing users
+
+### Tab-Based Interface
+
+When multiple credential methods are enabled, users can switch between:
+- Email-only (magic link)
+- Email & Password
+
+The active tab can be controlled with the `firstTab` prop.
+
+## Configuration Requirements
+
+For the SignUp component to work properly:
+
+1. Sign-up must be enabled in your project settings
+2. At least one authentication method must be configured
+3. OAuth providers must be properly configured if using social sign-up
+
+## Related Components
+
+- [SignIn](/components/sign-in) - User authentication component
+- [UserButton](/components/user-button) - User menu dropdown
+- [AccountSettings](/components/account-settings) - Account management interface

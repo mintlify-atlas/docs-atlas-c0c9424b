@@ -1,0 +1,611 @@
+---
+title: Methods Reference
+description: Complete reference for Stack Auth JavaScript SDK methods
+---
+
+Complete reference for all methods available on `StackClientApp` and `CurrentUser`.
+
+## Authentication Methods
+
+### signInWithOAuth()
+
+Initiate OAuth sign in with a provider.
+
+```javascript
+await stackApp.signInWithOAuth('google');
+```
+
+<ParamField path="provider" type="string" required>
+  OAuth provider ID: `'google'`, `'github'`, `'microsoft'`, `'facebook'`, etc.
+</ParamField>
+
+<ParamField path="options" type="object">
+  <Expandable title="properties">
+    <ParamField path="returnTo" type="string">
+      URL to redirect to after authentication
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+**Returns:** `Promise<void>` (redirects to OAuth provider)
+
+### signInWithCredential()
+
+Sign in with email and password.
+
+```javascript
+const result = await stackApp.signInWithCredential({
+  email: 'user@example.com',
+  password: 'password123',
+});
+
+if (result.status === 'ok') {
+  console.log('Signed in successfully!');
+} else {
+  console.error('Error:', result.error.message);
+}
+```
+
+<ParamField path="options" type="object" required>
+  <Expandable title="properties">
+    <ParamField path="email" type="string" required>
+      User's email address
+    </ParamField>
+    <ParamField path="password" type="string" required>
+      User's password
+    </ParamField>
+    <ParamField path="noRedirect" type="boolean" default={false}>
+      Don't automatically redirect after sign in
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+**Returns:** `Promise<Result<void, Error>>`
+
+### signUpWithCredential()
+
+Create account with email and password.
+
+```javascript
+const result = await stackApp.signUpWithCredential({
+  email: 'user@example.com',
+  password: 'secure_password',
+});
+
+if (result.status === 'ok') {
+  console.log('Account created!');
+}
+```
+
+<ParamField path="options" type="object" required>
+  <Expandable title="properties">
+    <ParamField path="email" type="string" required>
+      User's email address
+    </ParamField>
+    <ParamField path="password" type="string" required>
+      User's password
+    </ParamField>
+    <ParamField path="noRedirect" type="boolean" default={false}>
+      Don't automatically redirect after sign up
+    </ParamField>
+    <ParamField path="verificationCallbackUrl" type="string">
+      Custom URL for email verification callback
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+**Returns:** `Promise<Result<void, Error>>`
+
+### sendMagicLinkEmail()
+
+Send a magic link to user's email.
+
+```javascript
+const result = await stackApp.sendMagicLinkEmail('user@example.com');
+
+if (result.status === 'ok') {
+  console.log('Magic link sent!');
+  console.log('Nonce:', result.data.nonce);
+}
+```
+
+<ParamField path="email" type="string" required>
+  Recipient email address
+</ParamField>
+
+<ParamField path="options" type="object">
+  <Expandable title="properties">
+    <ParamField path="callbackUrl" type="string">
+      Custom callback URL for the magic link
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+**Returns:** `Promise<Result<{ nonce: string }, Error>>`
+
+### signInWithMagicLink()
+
+Sign in using a magic link code.
+
+```javascript
+const code = new URLSearchParams(window.location.search).get('code');
+
+const result = await stackApp.signInWithMagicLink(code);
+
+if (result.status === 'ok') {
+  console.log('Signed in!');
+}
+```
+
+<ParamField path="code" type="string" required>
+  Magic link verification code from URL
+</ParamField>
+
+<ParamField path="options" type="object">
+  <Expandable title="properties">
+    <ParamField path="noRedirect" type="boolean" default={false}>
+      Don't automatically redirect after sign in
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+**Returns:** `Promise<Result<void, Error>>`
+
+### signInWithPasskey()
+
+Sign in using WebAuthn passkey.
+
+```javascript
+const result = await stackApp.signInWithPasskey();
+
+if (result.status === 'ok') {
+  console.log('Signed in with passkey!');
+}
+```
+
+**Returns:** `Promise<Result<void, Error>>`
+
+## Password Management
+
+### sendForgotPasswordEmail()
+
+Send password reset email.
+
+```javascript
+const result = await stackApp.sendForgotPasswordEmail('user@example.com');
+
+if (result.status === 'ok') {
+  console.log('Password reset email sent!');
+}
+```
+
+<ParamField path="email" type="string" required>
+  User's email address
+</ParamField>
+
+<ParamField path="options" type="object">
+  <Expandable title="properties">
+    <ParamField path="callbackUrl" type="string">
+      Custom callback URL for password reset
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+**Returns:** `Promise<Result<void, Error>>`
+
+### resetPassword()
+
+Reset password using verification code.
+
+```javascript
+const code = new URLSearchParams(window.location.search).get('code');
+
+const result = await stackApp.resetPassword({
+  code,
+  password: 'new_secure_password',
+});
+
+if (result.status === 'ok') {
+  console.log('Password reset successfully!');
+}
+```
+
+<ParamField path="options" type="object" required>
+  <Expandable title="properties">
+    <ParamField path="code" type="string" required>
+      Verification code from reset email
+    </ParamField>
+    <ParamField path="password" type="string" required>
+      New password
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+**Returns:** `Promise<Result<void, Error>>`
+
+### verifyPasswordResetCode()
+
+Verify a password reset code is valid.
+
+```javascript
+const code = new URLSearchParams(window.location.search).get('code');
+
+const result = await stackApp.verifyPasswordResetCode(code);
+
+if (result.status === 'ok') {
+  console.log('Code is valid!');
+}
+```
+
+<ParamField path="code" type="string" required>
+  Verification code to validate
+</ParamField>
+
+**Returns:** `Promise<Result<void, Error>>`
+
+## Email Verification
+
+### verifyEmail()
+
+Verify email address using verification code.
+
+```javascript
+const code = new URLSearchParams(window.location.search).get('code');
+
+const result = await stackApp.verifyEmail(code);
+
+if (result.status === 'ok') {
+  console.log('Email verified!');
+}
+```
+
+<ParamField path="code" type="string" required>
+  Email verification code
+</ParamField>
+
+**Returns:** `Promise<Result<void, Error>>`
+
+## User Methods
+
+### getUser()
+
+Get the current authenticated user.
+
+```javascript
+const user = await stackApp.getUser();
+
+if (user) {
+  console.log('User:', user.displayName);
+} else {
+  console.log('Not signed in');
+}
+```
+
+<ParamField path="options" type="object">
+  <Expandable title="properties">
+    <ParamField path="or" type="'redirect' | 'throw' | 'anonymous'">
+      Behavior when not authenticated:
+      - `'redirect'`: Redirect to sign in
+      - `'throw'`: Throw an error
+      - `'anonymous'`: Return anonymous user
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+**Returns:** `Promise<CurrentUser | null>`
+
+### getPartialUser()
+
+Get partial user data from token only (faster, no API call).
+
+```javascript
+const partialUser = await stackApp.getPartialUser({ from: 'token' });
+
+if (partialUser) {
+  console.log('User ID:', partialUser.id);
+}
+```
+
+<ParamField path="options" type="object">
+  <Expandable title="properties">
+    <ParamField path="from" type="'token' | 'convex'" default="'token'">
+      Data source for user information
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+**Returns:** `Promise<PartialUser | null>`
+
+## Navigation Methods
+
+### redirectToSignIn()
+
+Redirect to sign in page.
+
+```javascript
+await stackApp.redirectToSignIn();
+```
+
+<ParamField path="options" type="object">
+  <Expandable title="properties">
+    <ParamField path="returnTo" type="string">
+      URL to return to after sign in
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+**Returns:** `Promise<void>`
+
+### redirectToSignUp()
+
+Redirect to sign up page.
+
+```javascript
+await stackApp.redirectToSignUp();
+```
+
+**Returns:** `Promise<void>`
+
+### redirectToAccountSettings()
+
+Redirect to account settings.
+
+```javascript
+await stackApp.redirectToAccountSettings();
+```
+
+**Returns:** `Promise<void>`
+
+### redirectToAfterSignIn()
+
+Redirect to post-sign-in URL.
+
+```javascript
+await stackApp.redirectToAfterSignIn();
+```
+
+**Returns:** `Promise<void>`
+
+### redirectToAfterSignUp()
+
+Redirect to post-sign-up URL.
+
+```javascript
+await stackApp.redirectToAfterSignUp();
+```
+
+**Returns:** `Promise<void>`
+
+### redirectToAfterSignOut()
+
+Redirect to post-sign-out URL.
+
+```javascript
+await stackApp.redirectToAfterSignOut();
+```
+
+**Returns:** `Promise<void>`
+
+## CurrentUser Methods
+
+### update()
+
+Update user properties.
+
+```javascript
+const user = await stackApp.getUser();
+
+if (user) {
+  await user.update({
+    displayName: 'New Name',
+    profileImageUrl: 'https://example.com/avatar.jpg',
+  });
+}
+```
+
+<ParamField path="data" type="object" required>
+  <Expandable title="properties">
+    <ParamField path="displayName" type="string">
+      User's display name
+    </ParamField>
+    <ParamField path="profileImageUrl" type="string">
+      URL to profile image
+    </ParamField>
+    <ParamField path="clientMetadata" type="object">
+      Custom metadata
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+**Returns:** `Promise<void>`
+
+### signOut()
+
+Sign out the current user.
+
+```javascript
+const user = await stackApp.getUser();
+
+if (user) {
+  await user.signOut();
+}
+```
+
+**Returns:** `Promise<void>`
+
+### delete()
+
+Delete the user account.
+
+```javascript
+const user = await stackApp.getUser();
+
+if (user) {
+  await user.delete();
+}
+```
+
+**Returns:** `Promise<void>`
+
+### listTeams()
+
+Get user's teams.
+
+```javascript
+const user = await stackApp.getUser();
+
+if (user) {
+  const teams = await user.listTeams();
+  console.log('Teams:', teams);
+}
+```
+
+**Returns:** `Promise<Team[]>`
+
+### getSelectedTeam()
+
+Get currently selected team.
+
+```javascript
+const user = await stackApp.getUser();
+
+if (user) {
+  const team = user.getSelectedTeam();
+  console.log('Selected team:', team?.displayName);
+}
+```
+
+**Returns:** `Team | null`
+
+### setSelectedTeam()
+
+Set the selected team.
+
+```javascript
+const user = await stackApp.getUser();
+const teams = await user.listTeams();
+
+if (teams.length > 0) {
+  await user.setSelectedTeam(teams[0]);
+}
+```
+
+<ParamField path="team" type="Team" required>
+  Team to select
+</ParamField>
+
+**Returns:** `Promise<void>`
+
+### hasPermission()
+
+Check if user has a permission.
+
+```javascript
+const user = await stackApp.getUser();
+
+if (user) {
+  const isAdmin = await user.hasPermission('admin');
+  console.log('Is admin:', isAdmin);
+}
+```
+
+<ParamField path="permission" type="string" required>
+  Permission ID to check
+</ParamField>
+
+**Returns:** `Promise<boolean>`
+
+### getConnectedAccounts()
+
+Get connected OAuth accounts.
+
+```javascript
+const user = await stackApp.getUser();
+
+if (user) {
+  const accounts = await user.getConnectedAccounts();
+  console.log('Connected accounts:', accounts);
+}
+```
+
+**Returns:** `Promise<OAuthConnection[]>`
+
+## Team Invitation Methods
+
+### verifyTeamInvitationCode()
+
+Verify a team invitation code.
+
+```javascript
+const code = new URLSearchParams(window.location.search).get('code');
+
+const result = await stackApp.verifyTeamInvitationCode(code);
+
+if (result.status === 'ok') {
+  console.log('Invitation is valid!');
+}
+```
+
+<ParamField path="code" type="string" required>
+  Team invitation code
+</ParamField>
+
+**Returns:** `Promise<Result<void, Error>>`
+
+### acceptTeamInvitation()
+
+Accept a team invitation.
+
+```javascript
+const code = new URLSearchParams(window.location.search).get('code');
+
+const result = await stackApp.acceptTeamInvitation(code);
+
+if (result.status === 'ok') {
+  console.log('Joined team!');
+}
+```
+
+<ParamField path="code" type="string" required>
+  Team invitation code
+</ParamField>
+
+**Returns:** `Promise<Result<void, Error>>`
+
+### getTeamInvitationDetails()
+
+Get details about a team invitation.
+
+```javascript
+const code = new URLSearchParams(window.location.search).get('code');
+
+const result = await stackApp.getTeamInvitationDetails(code);
+
+if (result.status === 'ok') {
+  console.log('Team:', result.data.teamDisplayName);
+}
+```
+
+<ParamField path="code" type="string" required>
+  Team invitation code
+</ParamField>
+
+**Returns:** `Promise<Result<{ teamDisplayName: string }, Error>>`
+
+## Best Practices
+
+<Card title="Handle errors" icon="triangle-exclamation">
+  Always check the `status` property of result objects.
+</Card>
+
+<Card title="Use async/await" icon="clock">
+  All methods return promises - use `async/await` for cleaner code.
+</Card>
+
+<Card title="Check user existence" icon="user-check">
+  Always verify `user` is not `null` before calling user methods.
+</Card>
+
+<Card title="Store user state" icon="database">
+  Cache user data in your application state to avoid repeated API calls.
+</Card>

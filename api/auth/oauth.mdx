@@ -1,0 +1,218 @@
+---
+title: OAuth
+description: Authenticate users with OAuth providers like Google, GitHub, and more
+---
+
+# OAuth Authentication
+
+Authenticate users with OAuth providers including Google, GitHub, Facebook, Microsoft, Apple, and custom OAuth providers.
+
+## OAuth Flow
+
+Stack Auth implements the OAuth 2.0 Authorization Code flow with PKCE:
+
+1. **Initiate**: Redirect user to authorization endpoint
+2. **Authorize**: User grants permissions on provider's site
+3. **Callback**: Provider redirects back with authorization code
+4. **Exchange**: Exchange code for access and refresh tokens
+
+## Endpoints
+
+### Authorize Endpoint
+
+```
+GET /api/v1/auth/oauth/authorize/{provider_id}
+```
+
+Initiates the OAuth authorization flow by redirecting to the provider.
+
+### Callback Endpoint
+
+```
+GET /api/v1/auth/oauth/callback/{provider_id}
+```
+
+Handles the OAuth callback and exchanges the authorization code for tokens.
+
+## Authorize Request
+
+### Path Parameters
+
+<ParamField path="provider_id" type="string" required>
+  The OAuth provider ID (e.g., `google`, `github`, `facebook`)
+</ParamField>
+
+### Query Parameters
+
+<ParamField query="type" type="string" default="authenticate">
+  Operation type:
+  - `authenticate`: Sign in or sign up the user
+  - `link`: Link provider to existing account
+</ParamField>
+
+<ParamField query="token" type="string">
+  Access token of current user (required when `type=link`)
+</ParamField>
+
+<ParamField query="provider_scope" type="string">
+  Additional OAuth scopes to request from the provider
+</ParamField>
+
+<ParamField query="client_id" type="string" required>
+  Your Stack Auth project client ID
+</ParamField>
+
+<ParamField query="client_secret" type="string" required>
+  Your Stack Auth publishable client key
+</ParamField>
+
+<ParamField query="redirect_uri" type="string" required>
+  Where to redirect after OAuth flow completes
+</ParamField>
+
+<ParamField query="state" type="string" required>
+  CSRF protection token (will be returned unchanged)
+</ParamField>
+
+<ParamField query="code_challenge" type="string" required>
+  PKCE code challenge
+</ParamField>
+
+<ParamField query="code_challenge_method" type="string" required>
+  PKCE challenge method (typically `S256`)
+</ParamField>
+
+<ParamField query="after_callback_redirect_url" type="string">
+  URL to redirect to after successful authentication
+</ParamField>
+
+## Example Authorization URL
+
+```bash
+https://api.stack-auth.com/api/v1/auth/oauth/authorize/google?
+  type=authenticate&
+  client_id=your_project_id&
+  client_secret=your_publishable_key&
+  redirect_uri=https://yourapp.com/auth/callback&
+  state=random_state_string&
+  code_challenge=challenge_string&
+  code_challenge_method=S256&
+  scope=openid%20profile%20email&
+  grant_type=authorization_code&
+  response_type=code
+```
+
+## Callback Response
+
+After successful authentication, the callback redirects to your `redirect_uri` with:
+
+```
+https://yourapp.com/auth/callback?
+  code=auth_code_here&
+  state=your_original_state
+```
+
+Exchange this code for access tokens using the token endpoint.
+
+## Token Exchange
+
+```
+POST /api/v1/auth/oauth/token
+```
+
+### Request Body
+
+<ParamField body="grant_type" type="string" required>
+  Must be `authorization_code`
+</ParamField>
+
+<ParamField body="code" type="string" required>
+  Authorization code from callback
+</ParamField>
+
+<ParamField body="code_verifier" type="string" required>
+  PKCE code verifier
+</ParamField>
+
+<ParamField body="redirect_uri" type="string" required>
+  Same redirect URI used in authorization request
+</ParamField>
+
+### Response
+
+<ResponseField name="access_token" type="string">
+  JWT access token for Stack Auth API
+</ResponseField>
+
+<ResponseField name="refresh_token" type="string">
+  Refresh token for obtaining new access tokens
+</ResponseField>
+
+<ResponseField name="user_id" type="string">
+  ID of the authenticated user
+</ResponseField>
+
+## Supported Providers
+
+- **Google** - `google`
+- **GitHub** - `github`
+- **Facebook** - `facebook`
+- **Microsoft** - `microsoft`
+- **Apple** - `apple`
+- **Custom OAuth** - Configure in dashboard
+
+## Linking Accounts
+
+To link an OAuth provider to an existing user account:
+
+```bash
+https://api.stack-auth.com/api/v1/auth/oauth/authorize/google?
+  type=link&
+  token=existing_user_access_token&
+  client_id=your_project_id&
+  ...
+```
+
+## Connected Account Access Tokens
+
+Retrieve access tokens for connected OAuth accounts:
+
+```
+GET /api/v1/auth/oauth/connected-accounts/{provider_id}/access-token
+```
+
+Returns the provider's access token for making API calls to the OAuth provider on behalf of the user.
+
+## Error Responses
+
+### Invalid Provider
+
+```json
+{
+  "code": "OAUTH_PROVIDER_NOT_FOUND_OR_NOT_ENABLED",
+  "message": "OAuth provider not found or not enabled for this project"
+}
+```
+
+### Account Already Exists
+
+```json
+{
+  "code": "OAUTH_ACCOUNT_ALREADY_CONNECTED",
+  "message": "This OAuth account is already connected to another user"
+}
+```
+
+## Configuration
+
+Configure OAuth providers in your Stack Auth dashboard:
+
+1. Navigate to **Authentication** → **OAuth Providers**
+2. Select a provider and configure credentials
+3. Set redirect URLs and scopes
+4. Enable the provider
+
+## Related Endpoints
+
+- [Sign In](/api/auth/sign-in) - Password authentication
+- [Get User](/api/users/get) - View connected OAuth accounts

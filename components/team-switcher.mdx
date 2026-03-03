@@ -1,0 +1,291 @@
+---
+title: "TeamSwitcher"
+description: "A dropdown select component for switching between teams with support for team creation and management"
+---
+
+## Overview
+
+The `TeamSwitcher` component provides a select dropdown that allows users to switch between their teams. It includes team creation options, management links, and support for a "personal" or null team state. The component automatically displays team avatars and handles team switching logic.
+
+## Usage
+
+```tsx
+import { TeamSwitcher } from '@stackframe/stack';
+
+export default function Header() {
+  return <TeamSwitcher />;
+}
+```
+
+### With Null/Personal Option
+
+```tsx
+<TeamSwitcher allowNull nullLabel="Personal" />
+```
+
+## Props
+
+<ParamField path="team" type="Team">
+  The currently selected team object. Takes precedence over `teamId`.
+</ParamField>
+
+<ParamField path="teamId" type="string">
+  The ID of the currently selected team. Used when `team` prop is not provided.
+</ParamField>
+
+<ParamField path="teams" type="Team[]">
+  Array of available teams. If not provided, uses teams from the current user via `useTeams()` hook.
+</ParamField>
+
+<ParamField path="allowNull" type="boolean" default="false">
+  Enables a "no team" or "personal" option in the dropdown for contexts where team selection is optional.
+</ParamField>
+
+<ParamField path="nullLabel" type="string" default="No team">
+  Custom label for the null/personal option when `allowNull` is true.
+</ParamField>
+
+<ParamField path="triggerClassName" type="string">
+  Additional CSS classes to apply to the select trigger button.
+</ParamField>
+
+<ParamField path="onChange" type="(team: Team | null) => Promise<void>">
+  Callback function triggered when a team is selected. Receives the selected team or null (if `allowNull` is true).
+</ParamField>
+
+<ParamField path="mockUser" type="object">
+  Mock user data for testing:
+  - `team`: Currently selected mock team with `id`, `displayName`, and optional `profileImageUrl`
+</ParamField>
+
+<ParamField path="mockTeams" type="array">
+  Array of mock teams for testing, each with `id`, `displayName`, and optional `profileImageUrl`.
+</ParamField>
+
+<ParamField path="mockProject" type="object">
+  Mock project configuration:
+  - `config.clientTeamCreationEnabled`: Enable/disable team creation button
+</ParamField>
+
+## Examples
+
+### Basic Team Switcher
+
+```tsx
+import { TeamSwitcher } from '@stackframe/stack';
+
+export default function TeamSelector() {
+  return (
+    <div className="p-4">
+      <label className="block mb-2 text-sm font-medium">
+        Select Team
+      </label>
+      <TeamSwitcher />
+    </div>
+  );
+}
+```
+
+### With Personal/No Team Option
+
+```tsx
+import { TeamSwitcher } from '@stackframe/stack';
+
+export default function Header() {
+  return (
+    <TeamSwitcher 
+      allowNull 
+      nullLabel="Personal Workspace"
+    />
+  );
+}
+```
+
+### With Custom Handler
+
+```tsx
+import { TeamSwitcher } from '@stackframe/stack';
+import { useRouter } from 'next/navigation';
+import { Team } from '@stackframe/stack';
+
+export default function ProjectSelector() {
+  const router = useRouter();
+
+  const handleTeamChange = async (team: Team | null) => {
+    if (team) {
+      // Navigate to team-specific dashboard
+      router.push(`/teams/${team.id}/dashboard`);
+    } else {
+      // Navigate to personal dashboard
+      router.push('/dashboard');
+    }
+  };
+
+  return (
+    <TeamSwitcher 
+      allowNull
+      onChange={handleTeamChange}
+    />
+  );
+}
+```
+
+### Controlled Component
+
+```tsx
+import { TeamSwitcher } from '@stackframe/stack';
+import { useUser, Team } from '@stackframe/stack';
+import { useState } from 'react';
+
+export default function ControlledTeamSwitcher() {
+  const user = useUser();
+  const teams = user?.useTeams() || [];
+  const [selectedTeam, setSelectedTeam] = useState<Team | null>(null);
+
+  return (
+    <div>
+      <TeamSwitcher
+        team={selectedTeam}
+        teams={teams}
+        allowNull
+        onChange={async (team) => {
+          setSelectedTeam(team);
+          console.log('Team changed to:', team?.displayName);
+        }}
+      />
+      
+      {selectedTeam && (
+        <div className="mt-4">
+          <h2>Current Team: {selectedTeam.displayName}</h2>
+        </div>
+      )}
+    </div>
+  );
+}
+```
+
+### With Custom Styling
+
+```tsx
+import { TeamSwitcher } from '@stackframe/stack';
+
+export default function StyledTeamSwitcher() {
+  return (
+    <TeamSwitcher 
+      triggerClassName="w-full border-2 border-primary"
+      allowNull
+    />
+  );
+}
+```
+
+### In Navigation Bar
+
+```tsx
+import { TeamSwitcher, UserButton } from '@stackframe/stack';
+
+export default function Navigation() {
+  return (
+    <nav className="border-b">
+      <div className="container flex items-center justify-between py-4">
+        <div className="flex items-center gap-4">
+          <h1 className="text-xl font-bold">My App</h1>
+          <TeamSwitcher />
+        </div>
+        <UserButton />
+      </div>
+    </nav>
+  );
+}
+```
+
+## Features
+
+### Team Selection Groups
+
+The dropdown organizes teams into logical groups:
+
+1. **Current Team**: The selected team with a settings button
+2. **Personal/No Team** (optional): When `allowNull` is enabled
+3. **Other Teams**: All other teams the user belongs to
+4. **Create Team Button**: When team creation is enabled
+
+### Team Icons
+
+- Displays team profile images when available
+- Falls back to team initials
+- Consistent icon sizing across all items
+- Special "personal" icon for null team option
+
+### Management Features
+
+- Quick access to team settings via gear icon
+- Deep links to team-specific settings pages
+- "Create a team" button when enabled in project config
+- Team creation redirects to account settings
+
+### Responsive Design
+
+- Maximum width of 256px (w-64) for optimal display
+- Truncated team names with ellipsis for long names
+- Loading skeleton while team data is being fetched
+- Smooth transitions and animations
+
+### Smart Sorting
+
+- Selected team automatically appears at the top
+- Remaining teams sorted by ID
+- Consistent ordering for better UX
+
+### Error Handling
+
+- Validates team selection
+- Throws assertion error if selected team not found
+- Proper async error handling with alerts
+
+## Dropdown Structure
+
+```
+┌─────────────────────────────────┐
+│ Current Team             ⚙️     │
+│ ├─ Team Avatar                  │
+│ └─ Team Name                    │
+├─────────────────────────────────┤
+│ Personal (if allowNull)         │
+├─────────────────────────────────┤
+│ Other Teams                     │
+│ ├─ Team 1                       │
+│ └─ Team 2                       │
+├─────────────────────────────────┤
+│ ➕ Create a team                │
+└─────────────────────────────────┘
+```
+
+## Integration
+
+The TeamSwitcher integrates with:
+
+- User's team membership data
+- Account settings interface
+- Team creation flow
+- Project configuration
+
+## Accessibility
+
+- Full keyboard navigation
+- Screen reader support
+- ARIA labels and roles
+- Focus management
+
+## Mock Mode
+
+When using mock data:
+- Navigation actions are prevented
+- Team switching logs to console
+- Perfect for demos and testing
+
+## Related Components
+
+- [UserButton](/components/user-button) - User menu and authentication
+- [AccountSettings](/components/account-settings) - Team management interface
+- [Team Management](/teams/overview) - Learn about teams and organizations

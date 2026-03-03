@@ -1,0 +1,215 @@
+---
+title: Magic Link
+description: Passwordless authentication via email using one-time codes
+---
+
+# Magic Link / OTP Authentication
+
+Authenticate users via passwordless email using one-time passcodes (OTP). Users receive a 6-digit code or magic link via email.
+
+## Flow Overview
+
+1. **Send Code**: Request a sign-in code be sent to user's email
+2. **User Receives**: User gets email with 6-digit code or magic link
+3. **Verify Code**: Submit code to complete authentication
+4. **Get Tokens**: Receive access and refresh tokens
+
+## Send Sign-In Code
+
+```
+POST /api/v1/auth/otp/send-sign-in-code
+```
+
+Sends a one-time authentication code to the user's email address.
+
+### Authentication
+
+**Required:** Client API or higher
+
+### Request Body
+
+<ParamField body="email" type="string" required>
+  Email address to send the authentication code to
+</ParamField>
+
+<ParamField body="callback_url" type="string" required>
+  URL where users will be redirected after clicking the magic link in their email. Must be whitelisted in project settings.
+</ParamField>
+
+### Response
+
+<ResponseField name="nonce" type="string">
+  A token that must be stored temporarily and provided when verifying the code. This prevents code reuse attacks.
+</ResponseField>
+
+### Example Request
+
+```bash
+curl -X POST https://api.stack-auth.com/api/v1/auth/otp/send-sign-in-code \
+  -H "Content-Type: application/json" \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Publishable-Client-Key: your_publishable_key" \
+  -H "X-Stack-Access-Type: client" \
+  -d '{
+    "email": "user@example.com",
+    "callback_url": "https://yourapp.com/auth/verify"
+  }'
+```
+
+### Example Response
+
+```json
+{
+  "nonce": "u3h6gn4w24pqc8ya679inrhjwh1rybth6a7thurqhnpf2"
+}
+```
+
+## Verify Sign-In Code
+
+```
+POST /api/v1/auth/otp/sign-in
+```
+
+Verifies the one-time code and completes authentication.
+
+### Authentication
+
+**Required:** Client API or higher
+
+### Request Body
+
+<ParamField body="email" type="string" required>
+  Email address the code was sent to
+</ParamField>
+
+<ParamField body="code" type="string" required>
+  6-digit verification code from email
+</ParamField>
+
+<ParamField body="nonce" type="string" required>
+  Nonce returned from the send code request
+</ParamField>
+
+### Response
+
+<ResponseField name="access_token" type="string">
+  JWT access token for authenticating subsequent requests
+</ResponseField>
+
+<ResponseField name="refresh_token" type="string">
+  Token used to obtain new access tokens when they expire
+</ResponseField>
+
+<ResponseField name="user_id" type="string">
+  Unique identifier for the authenticated user
+</ResponseField>
+
+### Example Request
+
+```bash
+curl -X POST https://api.stack-auth.com/api/v1/auth/otp/sign-in \
+  -H "Content-Type: application/json" \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Publishable-Client-Key: your_publishable_key" \
+  -H "X-Stack-Access-Type: client" \
+  -d '{
+    "email": "user@example.com",
+    "code": "123456",
+    "nonce": "u3h6gn4w24pqc8ya679inrhjwh1rybth6a7thurqhnpf2"
+  }'
+```
+
+### Example Response
+
+```json
+{
+  "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "refresh_token": "rt_abc123def456",
+  "user_id": "770e8400-e29b-41d4-a716-446655440000"
+}
+```
+
+## Error Responses
+
+### OTP Not Enabled
+
+```json
+{
+  "code": "OTP_SIGN_IN_NOT_ENABLED",
+  "message": "OTP sign-in is not enabled for this project"
+}
+```
+
+### Invalid Code
+
+```json
+{
+  "code": "VERIFICATION_CODE_INVALID",
+  "message": "The verification code is invalid or has expired"
+}
+```
+
+### Code Expired
+
+```json
+{
+  "code": "VERIFICATION_CODE_EXPIRED",
+  "message": "The verification code has expired. Please request a new one."
+}
+```
+
+### Invalid Callback URL
+
+```json
+{
+  "code": "REDIRECT_URL_NOT_WHITELISTED",
+  "message": "The provided callback URL is not whitelisted"
+}
+```
+
+## Configuration
+
+### Enable OTP Authentication
+
+1. Go to **Authentication** → **Sign-In Methods** in dashboard
+2. Enable **OTP / Magic Link**
+3. Configure email templates
+4. Add allowed callback URLs
+
+### Email Template
+
+Customize the OTP email template:
+
+- Subject line
+- Email body with `{{code}}` and `{{magic_link}}` placeholders
+- Sender name and email
+- Branding and styling
+
+### Code Expiration
+
+Default: 15 minutes. Configure in project settings.
+
+## Security Considerations
+
+- **Nonce Protection**: Nonces prevent code reuse and replay attacks
+- **Rate Limiting**: Codes are rate-limited to prevent abuse
+- **Single Use**: Each code can only be used once
+- **Time Limited**: Codes expire after configured duration
+
+## Magic Link vs Manual Code Entry
+
+Users can authenticate via:
+
+1. **Magic Link**: Click link in email (automatic)
+2. **Manual Entry**: Type 6-digit code into your app
+
+Both methods use the same endpoints and security measures.
+
+## Creating New Users
+
+If the email doesn't exist and sign-up is enabled, OTP authentication automatically creates a new user account.
+
+## Related Endpoints
+
+- [Sign In](/api/auth/sign-in) - Password authentication
+- [Sign Up](/api/auth/sign-up) - Create accounts with password

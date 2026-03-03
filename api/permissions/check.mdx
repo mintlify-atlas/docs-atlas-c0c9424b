@@ -1,0 +1,349 @@
+---
+title: Check Permissions
+description: Verify user permissions for project and team resources
+---
+
+# Check Permissions
+
+Check what permissions a user has at the project or team level. Supports recursive permission checking through permission inheritance.
+
+## Endpoints
+
+### List Project Permissions
+
+```
+GET /api/v1/project-permissions
+```
+
+List all project-level permissions, optionally filtered by user or permission ID.
+
+### List Team Permissions
+
+```
+GET /api/v1/team-permissions
+```
+
+List all team-level permissions, optionally filtered by team, user, or permission ID.
+
+## Authentication
+
+**Required:** 
+- Client API (can only check own permissions)
+- Server API or Admin API (can check any user's permissions)
+
+## Query Parameters
+
+### Project Permissions
+
+<ParamField query="user_id" type="string">
+  Filter by user ID. Client API must use `me`.
+</ParamField>
+
+<ParamField query="permission_id" type="string">
+  Filter by specific permission ID
+</ParamField>
+
+<ParamField query="recursive" type="string" default="false">
+  Whether to include inherited permissions. Values: `true` or `false`
+</ParamField>
+
+### Team Permissions
+
+<ParamField query="team_id" type="string">
+  Filter by team ID
+</ParamField>
+
+<ParamField query="user_id" type="string">
+  Filter by user ID. Client API must use `me`.
+</ParamField>
+
+<ParamField query="permission_id" type="string">
+  Filter by specific permission ID
+</ParamField>
+
+<ParamField query="recursive" type="string" default="false">
+  Whether to include inherited permissions. Values: `true` or `false`
+</ParamField>
+
+## Response
+
+<ResponseField name="items" type="array">
+  Array of permission objects
+</ResponseField>
+
+<ResponseField name="is_paginated" type="boolean">
+  Always `false` (pagination not implemented)
+</ResponseField>
+
+### Permission Object (Project)
+
+<ResponseField name="id" type="string">
+  Permission definition ID
+</ResponseField>
+
+<ResponseField name="user_id" type="string">
+  User who has the permission
+</ResponseField>
+
+### Permission Object (Team)
+
+<ResponseField name="id" type="string">
+  Permission definition ID
+</ResponseField>
+
+<ResponseField name="team_id" type="string">
+  Team the permission is scoped to
+</ResponseField>
+
+<ResponseField name="user_id" type="string">
+  User who has the permission
+</ResponseField>
+
+## Example Requests
+
+### Check Own Project Permissions (Client)
+
+```bash
+curl -X GET "https://api.stack-auth.com/api/v1/project-permissions?user_id=me&recursive=true" \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Publishable-Client-Key: your_publishable_key" \
+  -H "X-Stack-Access-Type: client" \
+  -H "X-Stack-Access-Token: user_access_token"
+```
+
+### Check User's Team Permissions (Server)
+
+```bash
+curl -X GET "https://api.stack-auth.com/api/v1/team-permissions?team_id=cce084a3-28b7-418e-913e-c8ee6d802ea4&user_id=550e8400-e29b-41d4-a716-446655440000&recursive=true" \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Secret-Server-Key: your_secret_key" \
+  -H "X-Stack-Access-Type: server"
+```
+
+### Check Specific Permission
+
+```bash
+curl -X GET "https://api.stack-auth.com/api/v1/project-permissions?user_id=me&permission_id=admin&recursive=false" \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Publishable-Client-Key: your_publishable_key" \
+  -H "X-Stack-Access-Type: client" \
+  -H "X-Stack-Access-Token: user_access_token"
+```
+
+## Example Responses
+
+### Project Permissions Response
+
+```json
+{
+  "items": [
+    {
+      "id": "admin",
+      "user_id": "550e8400-e29b-41d4-a716-446655440000"
+    },
+    {
+      "id": "read_analytics",
+      "user_id": "550e8400-e29b-41d4-a716-446655440000"
+    }
+  ],
+  "is_paginated": false
+}
+```
+
+### Team Permissions Response
+
+```json
+{
+  "items": [
+    {
+      "id": "$update_team",
+      "team_id": "cce084a3-28b7-418e-913e-c8ee6d802ea4",
+      "user_id": "550e8400-e29b-41d4-a716-446655440000"
+    },
+    {
+      "id": "$delete_team",
+      "team_id": "cce084a3-28b7-418e-913e-c8ee6d802ea4",
+      "user_id": "550e8400-e29b-41d4-a716-446655440000"
+    },
+    {
+      "id": "$invite_members",
+      "team_id": "cce084a3-28b7-418e-913e-c8ee6d802ea4",
+      "user_id": "550e8400-e29b-41d4-a716-446655440000"
+    }
+  ],
+  "is_paginated": false
+}
+```
+
+## Error Responses
+
+### 403 Forbidden
+
+**Cannot Check Other Users (Client)**
+
+```json
+{
+  "code": "FORBIDDEN",
+  "message": "Client can only list permissions for their own user. user_id must be either 'me' or the ID of the current user"
+}
+```
+
+## Recursive Permissions
+
+### Direct Permissions (`recursive=false`)
+
+Returns only permissions directly granted to the user.
+
+**Example**: User has `admin` permission directly assigned.
+
+### Recursive Permissions (`recursive=true`)
+
+Returns both direct and inherited permissions.
+
+**Example**: User has `admin` permission, which contains `read_analytics`, `write_content`, etc. All are returned.
+
+## Built-in Team Permissions
+
+Stack Auth provides built-in team permissions prefixed with `$`:
+
+- `$update_team` - Can update team settings
+- `$delete_team` - Can delete the team
+- `$invite_members` - Can invite new members
+- `$remove_members` - Can remove members
+- `$manage_permissions` - Can grant/revoke permissions
+
+## Custom Permissions
+
+You can define custom permissions in the dashboard:
+
+1. Navigate to **Permissions** in the dashboard
+2. Create new permission definitions
+3. Set permission hierarchy (contains/contained by)
+4. Assign to users or teams
+
+## Permission Hierarchy
+
+Permissions can contain other permissions:
+
+```
+admin
+  ├─ read_analytics
+  ├─ write_content
+  └─ manage_users
+      ├─ create_user
+      └─ delete_user
+```
+
+With `recursive=true`, granting `admin` includes all nested permissions.
+
+## Checking Specific Permission
+
+To verify if a user has a specific permission:
+
+```bash
+GET /api/v1/project-permissions?user_id=me&permission_id=admin&recursive=true
+```
+
+If response contains items, user has the permission.
+
+```javascript
+const hasPermission = (permissions, permissionId) => {
+  return permissions.items.some(p => p.id === permissionId);
+};
+```
+
+## Client-Side Permission Checks
+
+```javascript
+const checkUserPermission = async (permissionId) => {
+  const response = await fetch(
+    `https://api.stack-auth.com/api/v1/project-permissions?` +
+    `user_id=me&permission_id=${permissionId}&recursive=true`,
+    {
+      headers: {
+        'X-Stack-Project-Id': projectId,
+        'X-Stack-Publishable-Client-Key': publishableKey,
+        'X-Stack-Access-Type': 'client',
+        'X-Stack-Access-Token': accessToken
+      }
+    }
+  );
+  
+  const data = await response.json();
+  return data.items.length > 0;
+};
+
+// Usage
+if (await checkUserPermission('admin')) {
+  // Show admin panel
+}
+```
+
+## Team Permission Checks
+
+```javascript
+const checkTeamPermission = async (teamId, permissionId) => {
+  const response = await fetch(
+    `https://api.stack-auth.com/api/v1/team-permissions?` +
+    `team_id=${teamId}&user_id=me&permission_id=${permissionId}&recursive=true`,
+    {
+      headers: {
+        'X-Stack-Project-Id': projectId,
+        'X-Stack-Publishable-Client-Key': publishableKey,
+        'X-Stack-Access-Type': 'client',
+        'X-Stack-Access-Token': accessToken
+      }
+    }
+  );
+  
+  const data = await response.json();
+  return data.items.length > 0;
+};
+
+// Usage
+if (await checkTeamPermission(teamId, '$update_team')) {
+  // Show edit team button
+}
+```
+
+## Performance Considerations
+
+- **Cache permissions**: Store permissions client-side with TTL
+- **Batch checks**: Check multiple permissions in one call
+- **Use recursive**: Include inherited permissions to avoid multiple calls
+- **Server-side**: Use Server API for better performance
+
+## Use Cases
+
+### Role-Based Access Control
+
+```javascript
+const roles = {
+  admin: ['read', 'write', 'delete', 'manage_users'],
+  editor: ['read', 'write'],
+  viewer: ['read']
+};
+```
+
+### Feature Gating
+
+```javascript
+if (await checkUserPermission('premium_features')) {
+  enablePremiumFeatures();
+}
+```
+
+### Team Management
+
+```javascript
+const canManageTeam = await checkTeamPermission(teamId, '$update_team');
+if (canManageTeam) {
+  showTeamSettings();
+}
+```
+
+## Related Endpoints
+
+- [Grant Permission](/api/permissions/grant) - Add permissions to users
+- [Revoke Permission](/api/permissions/revoke) - Remove permissions from users
+- [Get User](/api/users/get) - View user details

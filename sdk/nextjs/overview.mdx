@@ -1,0 +1,80 @@
+---
+title: Next.js SDK Overview
+description: Complete guide to Stack Auth's Next.js SDK for server and client components
+---
+
+Stack Auth's Next.js SDK provides comprehensive authentication for Next.js applications using the App Router. It supports both server and client components with seamless integration.
+
+## Installation
+
+```bash
+npm install @stackframe/stack
+```
+
+## Quick Start
+
+Create a Stack app instance in your project:
+
+```tsx
+// stack.ts
+import "server-only";
+import { StackServerApp } from "@stackframe/stack";
+
+export const stackServerApp = new StackServerApp({
+  tokenStore: "nextjs-cookie",
+  urls: {
+    accountSettings: '/settings',
+  }
+});
+```
+
+## Key Features
+
+### Server Components
+- Access user data with `stackServerApp.getUser()`
+- Protect routes with middleware
+- Server-side authentication checks
+- Full access to user management APIs
+
+### Client Components
+- React hooks: `useUser()`, `useStackApp()`
+- Pre-built UI components
+- OAuth integration
+- Real-time user state
+
+### Built-in Pages
+- Sign in / Sign up
+- Account settings
+- Password reset
+- Email verification
+- Team management
+
+## App Types
+
+Stack Auth provides three app classes:
+
+<CardGroup cols={3}>
+  <Card title="StackClientApp" icon="browser">
+    Client-side authentication in React components
+  </Card>
+  <Card title="StackServerApp" icon="server">
+    Server-side authentication with user management
+  </Card>
+  <Card title="StackAdminApp" icon="shield">
+    Full admin access to projects and users
+  </Card>
+</CardGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="StackApp Configuration" icon="gear" href="/sdk/nextjs/stackapp">
+    Learn about StackServerApp and StackClientApp options
+  </Card>
+  <Card title="Server Actions" icon="bolt" href="/sdk/nextjs/server-actions">
+    Use Stack Auth in Next.js server actions
+  </Card>
+  <Card title="Middleware" icon="shield-check" href="/sdk/nextjs/middleware">
+    Protect routes with authentication middleware
+  </Card>
+</CardGroup>

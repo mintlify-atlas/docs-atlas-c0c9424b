@@ -1,0 +1,358 @@
+---
+title: User Impersonation
+description: Securely impersonate users for support and debugging purposes
+---
+
+User impersonation allows administrators to temporarily access the application as another user. This is useful for support, debugging, and testing purposes while maintaining security and auditability.
+
+## Overview
+
+Impersonation sessions are special authenticated sessions marked with the `is_impersonation` flag. These sessions:
+
+- Allow admins to experience the app as the user
+- Are clearly marked and tracked separately from normal sessions
+- Can have custom expiration times
+- Appear in session logs for audit purposes
+
+## Creating Impersonation Sessions
+
+### API Endpoint
+
+```http
+POST /api/latest/auth/sessions
+Content-Type: application/json
+Authorization: Bearer YOUR_SECRET_KEY
+
+{
+  "user_id": "user-uuid-to-impersonate",
+  "is_impersonation": true,
+  "expires_in_millis": 3600000
+}
+```
+
+**Response:**
+```json
+{
+  "refresh_token": "refresh_token_value",
+  "access_token": "access_token_value"
+}
+```
+
+### Using Server SDK
+
+```typescript
+import { stackServerApp } from '@/stack';
+
+const session = await stackServerApp.createSession({
+  userId: 'user-uuid-to-impersonate',
+  expiresInMillis: 60 * 60 * 1000, // 1 hour
+  isImpersonation: true
+});
+
+console.log(session.refreshToken);
+console.log(session.accessToken);
+```
+
+## Implementation Details
+
+From `apps/backend/src/app/api/latest/auth/sessions/route.tsx`:
+
+```typescript
+POST /api/latest/auth/sessions {
+  async handler({ 
+    auth: { tenancy }, 
+    body: { 
+      user_id: userId, 
+      expires_in_millis: expiresInMillis, 
+      is_impersonation: isImpersonation 
+    } 
+  }) {
+    const user = await usersCrudHandlers.adminRead({
+      user_id: userId,
+      tenancy: tenancy,
+    });
+
+    const { refreshToken, accessToken } = await createAuthTokens({
+      tenancy,
+      projectUserId: user.id,
+      expiresAt: new Date(Date.now() + expiresInMillis),
+      isImpersonation: isImpersonation,
+    });
+
+    return {
+      refresh_token: refreshToken,
+      access_token: accessToken,
+    };
+  }
+}
+```
+
+## Session Storage
+
+Impersonation sessions are stored in the database with a flag:
+
+```prisma
+model ProjectUserRefreshToken {
+  id            String   @default(uuid())
+  tenancyId     String
+  projectUserId String
+  
+  refreshToken    String   @unique
+  expiresAt       DateTime?
+  isImpersonation Boolean  @default(false)
+  
+  createdAt          DateTime @default(now())
+  lastActiveAt       DateTime @default(now())
+  lastActiveAtIpInfo Json?
+}
+```
+
+## Listing Sessions
+
+### List All Sessions (Including Impersonations)
+
+```http
+GET /api/latest/auth/sessions?list_impersonations=true
+```
+
+### Filter Normal Sessions Only
+
+```http
+GET /api/latest/auth/sessions
+```
+
+From `apps/backend/src/app/api/latest/auth/sessions/crud.tsx`:
+
+```typescript
+where: {
+  tenancyId: auth.tenancy.id,
+  projectUserId: userId,
+  isImpersonation: listImpersonations ? undefined : false,
+}
+```
+
+## Session Response Format
+
+```typescript
+interface Session {
+  id: string;
+  user_id: string;
+  created_at_millis: number;
+  expires_at_millis: number | null;
+  last_active_at_millis: number;
+  is_impersonation: boolean;  // Key field
+}
+```
+
+## Expiration Configuration
+
+### Default Expiration
+
+```typescript
+const DEFAULT_EXPIRATION = 1000 * 60 * 60 * 24 * 365; // 1 year
+```
+
+### Custom Expiration
+
+```typescript
+const session = await stackServerApp.createSession({
+  userId: 'user-uuid',
+  expiresInMillis: 1000 * 60 * 60 * 24, // 24 hours
+  isImpersonation: true
+});
+```
+
+### Maximum Expiration
+
+The API enforces a maximum of 367 days:
+
+```typescript
+expires_in_millis: yupNumber()
+  .max(1000 * 60 * 60 * 24 * 367)
+  .default(1000 * 60 * 60 * 24 * 365)
+```
+
+## Using Impersonation Tokens
+
+### In Web Application
+
+```typescript
+// Store tokens in a separate context or storage
+const impersonationTokens = {
+  refreshToken: session.refreshToken,
+  accessToken: session.accessToken
+};
+
+// Use with Stack Auth client
+const stackApp = new StackClientApp({
+  baseUrl: process.env.NEXT_PUBLIC_STACK_URL,
+  projectId: 'your-project-id',
+  tokenStore: new CustomTokenStore(impersonationTokens)
+});
+```
+
+### In API Requests
+
+```http
+GET /api/latest/users/me
+Authorization: Bearer {access_token}
+```
+
+The user context will be the impersonated user, but the session will be marked as impersonation.
+
+## Security Considerations
+
+### Authorization Requirements
+
+Only server or admin authentication can create impersonation sessions:
+
+```typescript
+auth: yupObject({
+  type: serverOrHigherAuthTypeSchema,  // Server or admin only
+  tenancy: adaptSchema.defined(),
+}).defined()
+```
+
+### Audit Trail
+
+All impersonation sessions are logged with:
+
+- Creation timestamp
+- Last active timestamp
+- IP information
+- Impersonation flag
+
+### Best Practices
+
+1. **Short Expiration**: Set short expiration times for impersonation sessions
+2. **Log Everything**: Maintain audit logs of all impersonation activities
+3. **Notify Users**: Consider notifying users when impersonation occurs
+4. **Restrict Access**: Only allow trusted admins to impersonate
+5. **Clear Indicators**: Show clear UI indicators when in impersonation mode
+6. **Session Isolation**: Keep impersonation sessions separate from normal sessions
+
+## Dashboard Integration
+
+The Stack Auth dashboard provides UI for impersonation:
+
+1. Navigate to a user's profile
+2. Click "Impersonate User" button
+3. Confirm the action
+4. A new window opens with impersonation session
+5. Clear banner indicates impersonation mode
+6. End impersonation to return to admin view
+
+## Ending Impersonation
+
+To end an impersonation session:
+
+```http
+DELETE /api/latest/auth/sessions/{session_id}
+```
+
+Or simply close the impersonation window and the session will expire.
+
+## Identifying Impersonation Sessions
+
+### In Your Application
+
+```typescript
+const user = useUser();
+const session = useSession();
+
+if (session?.isImpersonation) {
+  return (
+    <div className="bg-yellow-100 border-yellow-400 text-yellow-800 p-4">
+      ⚠️ You are currently impersonating {user.displayName}
+    </div>
+  );
+}
+```
+
+### Server-Side
+
+```typescript
+import { getAuthTokens } from '@/lib/tokens';
+
+const tokens = await getAuthTokens(request);
+if (tokens.isImpersonation) {
+  console.log('Impersonation session detected');
+}
+```
+
+## Use Cases
+
+### Customer Support
+
+```typescript
+// Support agent creates impersonation session
+const session = await stackServerApp.createSession({
+  userId: customerUserId,
+  expiresInMillis: 30 * 60 * 1000, // 30 minutes
+  isImpersonation: true
+});
+
+// Agent can now see exactly what customer sees
+```
+
+### Debugging Issues
+
+```typescript
+// Developer reproduces user's issue
+const session = await stackServerApp.createSession({
+  userId: reportedUserId,
+  expiresInMillis: 60 * 60 * 1000, // 1 hour
+  isImpersonation: true
+});
+```
+
+### Testing Permissions
+
+```typescript
+// Test app with different permission levels
+for (const testUser of testUsers) {
+  const session = await stackServerApp.createSession({
+    userId: testUser.id,
+    isImpersonation: true,
+    expiresInMillis: 10 * 60 * 1000 // 10 minutes
+  });
+  
+  // Run automated tests with this session
+}
+```
+
+## Monitoring and Analytics
+
+Track impersonation usage:
+
+```sql
+SELECT 
+  COUNT(*) as impersonation_sessions,
+  DATE_TRUNC('day', "createdAt") as date
+FROM "ProjectUserRefreshToken"
+WHERE "isImpersonation" = true
+GROUP BY DATE_TRUNC('day', "createdAt")
+ORDER BY date DESC;
+```
+
+## Compliance
+
+When implementing impersonation:
+
+1. **GDPR**: Document impersonation in privacy policy
+2. **HIPAA**: Maintain audit logs of all impersonation access
+3. **SOC 2**: Implement approval workflows for impersonation
+4. **Internal Policy**: Define who can impersonate and under what circumstances
+
+## Limitations
+
+- Impersonation sessions cannot perform certain sensitive actions (configurable)
+- Maximum expiration time is 367 days
+- Only server/admin authentication can create impersonation sessions
+- Cannot impersonate another admin (typically)
+
+## Next Steps
+
+- [User Permissions](/users/permissions)
+- [Session Management](/concepts/session-management)
+- [Analytics](/advanced/analytics)

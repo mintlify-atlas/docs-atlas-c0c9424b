@@ -1,0 +1,230 @@
+---
+title: Create User
+description: Programmatically create new user accounts
+---
+
+# Create User
+
+Create a new user account programmatically with specified attributes and authentication methods.
+
+## Endpoint
+
+```
+POST /api/v1/users
+```
+
+## Authentication
+
+**Required:** Server API or Admin API
+
+<Warning>
+Client API cannot create users directly. Users should sign up through authentication endpoints.
+</Warning>
+
+## Request Body
+
+<ParamField body="primary_email" type="string">
+  User's primary email address. Must be unique.
+</ParamField>
+
+<ParamField body="primary_email_verified" type="boolean" default={false}>
+  Whether to mark the email as verified immediately
+</ParamField>
+
+<ParamField body="primary_email_auth_enabled" type="boolean" default={false}>
+  Whether the email can be used for authentication
+</ParamField>
+
+<ParamField body="display_name" type="string">
+  User's display name
+</ParamField>
+
+<ParamField body="profile_image_url" type="string">
+  URL to user's profile image or base64 encoded image data
+</ParamField>
+
+<ParamField body="password" type="string">
+  Plain text password (will be hashed). Alternative to `password_hash`.
+</ParamField>
+
+<ParamField body="password_hash" type="string">
+  Pre-hashed password. Use when migrating from another system.
+</ParamField>
+
+<ParamField body="otp_auth_enabled" type="boolean" default={false}>
+  Enable OTP/magic link authentication
+</ParamField>
+
+<ParamField body="requires_totp_mfa" type="boolean" default={false}>
+  Require TOTP MFA for this user
+</ParamField>
+
+<ParamField body="client_metadata" type="object">
+  Custom metadata readable and writable by client
+</ParamField>
+
+<ParamField body="client_read_only_metadata" type="object">
+  Custom metadata readable by client, writable only by server
+</ParamField>
+
+<ParamField body="server_metadata" type="object">
+  Custom metadata only accessible by server
+</ParamField>
+
+## Response
+
+Returns the created user object with all fields. See [Get User](/api/users/get) for complete response schema.
+
+## Example Request
+
+```bash
+curl -X POST https://api.stack-auth.com/api/v1/users \
+  -H "Content-Type: application/json" \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Secret-Server-Key: your_secret_key" \
+  -H "X-Stack-Access-Type: server" \
+  -d '{
+    "primary_email": "newuser@example.com",
+    "primary_email_verified": true,
+    "primary_email_auth_enabled": true,
+    "display_name": "New User",
+    "password": "SecurePassword123!",
+    "client_metadata": {
+      "signup_source": "admin_invite"
+    },
+    "server_metadata": {
+      "invited_by": "admin@example.com"
+    }
+  }'
+```
+
+## Example Response
+
+```json
+{
+  "id": "990e8400-e29b-41d4-a716-446655440000",
+  "display_name": "New User",
+  "primary_email": "newuser@example.com",
+  "primary_email_verified": true,
+  "primary_email_auth_enabled": true,
+  "profile_image_url": null,
+  "signed_up_at_millis": 1704326400000,
+  "has_password": true,
+  "otp_auth_enabled": false,
+  "auth_with_email": true,
+  "requires_totp_mfa": false,
+  "passkey_auth_enabled": false,
+  "oauth_providers": [],
+  "selected_team_id": null,
+  "selected_team": null,
+  "last_active_at_millis": 1704326400000,
+  "client_metadata": {
+    "signup_source": "admin_invite"
+  },
+  "client_read_only_metadata": {},
+  "server_metadata": {
+    "invited_by": "admin@example.com"
+  },
+  "is_anonymous": false,
+  "is_restricted": false,
+  "restricted_reason": null,
+  "restricted_by_admin": false,
+  "restricted_by_admin_reason": null,
+  "restricted_by_admin_private_details": null
+}
+```
+
+## Error Responses
+
+### 400 Bad Request
+
+**User Already Exists**
+
+```json
+{
+  "code": "USER_WITH_EMAIL_ALREADY_EXISTS",
+  "message": "A user with this email address already exists"
+}
+```
+
+**Invalid Password**
+
+```json
+{
+  "code": "INVALID_PASSWORD",
+  "message": "Password does not meet requirements"
+}
+```
+
+**Cannot Set Both Password and Hash**
+
+```json
+{
+  "code": "BAD_REQUEST",
+  "message": "Cannot set both password and password_hash at the same time"
+}
+```
+
+**Invalid Profile Image**
+
+```json
+{
+  "code": "BAD_REQUEST",
+  "message": "Invalid profile image URL or base64 data"
+}
+```
+
+## Password Hash Format
+
+When providing `password_hash` for user migration:
+
+- Must be a valid bcrypt, scrypt, or argon2 hash
+- Stack Auth will detect the hash type automatically
+- Use `password` field instead if migrating and rehashing is acceptable
+
+## Profile Images
+
+Two formats supported for `profile_image_url`:
+
+1. **HTTP(S) URL**: `https://example.com/avatar.jpg`
+2. **Base64 Data**: `data:image/jpeg;base64,/9j/4AAQSkZJRg...`
+
+Base64 images are automatically uploaded to Stack Auth's CDN and replaced with permanent URLs.
+
+## Personal Team Creation
+
+If your project has "Create personal team on signup" enabled:
+
+- A team is automatically created for the new user
+- Team name: "{display_name}'s Team" or "{email}'s Team"
+- User is added as team creator with full permissions
+- `selected_team_id` will be set to the new team
+
+## Default Permissions
+
+New users automatically receive:
+
+- Default project permissions (if configured)
+- Personal team ownership (if enabled)
+- Basic authentication permissions
+
+## Migration Best Practices
+
+When migrating users from another system:
+
+1. **Use password_hash**: Preserve existing passwords
+2. **Verify emails**: Set `primary_email_verified: true`
+3. **Batch creation**: Create users in batches for performance
+4. **Preserve IDs**: Store original IDs in `server_metadata`
+5. **Test first**: Create test users before bulk import
+
+## Webhooks
+
+Creating a user triggers the `user.created` webhook event.
+
+## Related Endpoints
+
+- [List Users](/api/users/list) - Get all users
+- [Get User](/api/users/get) - Retrieve user details
+- [Update User](/api/users/update) - Modify user data
+- [Delete User](/api/users/delete) - Remove user

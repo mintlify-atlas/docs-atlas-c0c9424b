@@ -1,0 +1,260 @@
+---
+title: Team Invitations
+description: Send email invitations to add members to teams in your Stack Auth application
+---
+
+# Team Invitations
+
+Stack Auth provides a built-in email invitation system for adding new members to teams. Invitations are sent via verification codes and can be managed programmatically.
+
+## How It Works
+
+Team invitations use Stack's verification code system with type `TEAM_INVITATION`. When you send an invitation:
+
+1. A verification code is created with the recipient's email
+2. An email is sent with the invitation link
+3. The recipient clicks the link and accepts the invitation
+4. The user is added to the team with appropriate permissions
+
+## Sending Invitations
+
+### API Endpoint
+
+```typescript
+POST /api/latest/team-invitations/send-code
+```
+
+### Example Request
+
+```typescript
+const response = await fetch('/api/latest/team-invitations/send-code', {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    'x-stack-publishable-client-key': 'your-key',
+    'x-stack-access-token': 'user-token'
+  },
+  body: JSON.stringify({
+    team_id: 'team-uuid',
+    email: 'newmember@example.com',
+    callback_url: 'https://yourapp.com/accept-invitation'
+  })
+});
+```
+
+### Required Permissions
+
+To send invitations, the user must have the `$invite_members` permission on the team.
+
+## Listing Invitations
+
+You can list invitations in two ways:
+
+### 1. By Team
+
+List all pending invitations for a specific team:
+
+```typescript
+GET /api/latest/team-invitations?team_id={team_id}
+```
+
+```typescript
+const invitations = await fetch(
+  `/api/latest/team-invitations?team_id=${teamId}`,
+  {
+    headers: {
+      'x-stack-publishable-client-key': 'your-key',
+      'x-stack-access-token': 'user-token'
+    }
+  }
+).then(r => r.json());
+
+// Response
+{
+  "items": [
+    {
+      "id": "invitation-uuid",
+      "team_id": "team-uuid",
+      "team_display_name": "My Team",
+      "recipient_email": "user@example.com",
+      "expires_at_millis": 1234567890000
+    }
+  ],
+  "is_paginated": false
+}
+```
+
+### 2. By User
+
+List all pending invitations sent to a user's verified emails:
+
+```typescript
+GET /api/latest/team-invitations?user_id=me
+```
+
+```typescript
+const myInvitations = await fetch(
+  '/api/latest/team-invitations?user_id=me',
+  {
+    headers: {
+      'x-stack-publishable-client-key': 'your-key',
+      'x-stack-access-token': 'user-token'
+    }
+  }
+).then(r => r.json());
+
+// Returns invitations sent to any of the user's verified email addresses
+```
+
+**Note**: Client requests can only list invitations for `user_id=me`. Server requests can list for any user.
+
+## Accepting Invitations
+
+Invitations are accepted using the verification code flow:
+
+```typescript
+POST /api/latest/team-invitations/accept/verification-code-handler
+```
+
+The acceptance process:
+
+1. User clicks the invitation link with the verification code
+2. The code is verified and validated
+3. User is added to the team as a member
+4. Default team member permissions are granted
+5. Webhooks are triggered for team membership creation
+
+### Verification Code Data Structure
+
+```typescript
+{
+  type: "TEAM_INVITATION",
+  data: {
+    team_id: "team-uuid"
+  },
+  method: {
+    email: "recipient@example.com"
+  },
+  expiresAt: Date,
+  usedAt: Date | null
+}
+```
+
+## Revoking Invitations
+
+Delete a pending invitation:
+
+```typescript
+DELETE /api/latest/team-invitations/{id}?team_id={team_id}
+```
+
+```typescript
+await fetch(
+  `/api/latest/team-invitations/${invitationId}?team_id=${teamId}`,
+  {
+    method: 'DELETE',
+    headers: {
+      'x-stack-publishable-client-key': 'your-key',
+      'x-stack-access-token': 'user-token'
+    }
+  }
+);
+```
+
+**Required Permission**: `$remove_members` on the team
+
+## Email Templates
+
+Invitation emails use the `TEAM_INVITATION` template type. You can customize the email in your Stack dashboard:
+
+```typescript
+enum EmailTemplateType {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+  MAGIC_LINK
+  TEAM_INVITATION  // <-- Used for team invitations
+  SIGN_IN_INVITATION
+}
+```
+
+## Code Example: Full Invitation Flow
+
+```typescript
+// 1. Send invitation (server-side)
+import { stackServerApp } from './stack';
+
+const invitation = await stackServerApp.sendTeamInvitation({
+  team_id: 'team-123',
+  email: 'newuser@example.com',
+  callback_url: 'https://app.example.com/join-team'
+});
+
+// 2. List pending invitations for a team
+const pending = await stackServerApp.listTeamInvitations({
+  team_id: 'team-123'
+});
+
+console.log(`${pending.items.length} pending invitations`);
+
+// 3. Check invitations for current user (client-side)
+const user = useUser();
+const myInvites = await stackApp.listTeamInvitations({
+  user_id: 'me'
+});
+
+// 4. Revoke an invitation
+await stackServerApp.revokeTeamInvitation({
+  id: invitation.id,
+  team_id: 'team-123'
+});
+```
+
+## Implementation Details
+
+From `apps/backend/src/app/api/latest/team-invitations/crud.tsx:21`:
+
+```typescript
+export const teamInvitationsCrudHandlers = createCrudHandlers({
+  querySchema: {
+    team_id: yupString().uuid().optional(),
+    user_id: userIdOrMeSchema.optional(),
+  },
+  paramsSchema: {
+    id: yupString().uuid().defined(),
+  },
+  onList: async ({ auth, query }) => {
+    // Cannot specify both team_id and user_id
+    if (query.team_id != null && query.user_id != null) {
+      throw new StatusError(StatusError.BadRequest, 
+        "Cannot specify both team_id and user_id");
+    }
+    
+    // Must specify either team_id or user_id
+    if (query.team_id == null && query.user_id == null) {
+      throw new StatusError(StatusError.BadRequest, 
+        "Must specify either team_id or user_id");
+    }
+    
+    // ... rest of implementation
+  },
+  // ...
+});
+```
+
+## Security Considerations
+
+- Invitations are only sent to email addresses
+- Verification codes expire after a configured time period
+- Only users with `$invite_members` permission can send invitations
+- Only users with `$remove_members` permission can revoke invitations
+- Client apps can only list their own invitations (`user_id=me`)
+- Invitations are automatically filtered to show only non-expired, unused codes
+
+## Webhooks
+
+When an invitation is accepted, the following webhooks fire:
+
+- `team.membership_created` - When the user joins the team
+- `team.permission_created` - For each default permission granted
+
+See the [Webhooks documentation](/advanced/webhooks) for more details.

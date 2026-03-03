@@ -1,0 +1,324 @@
+---
+title: Delete Team
+description: Permanently delete teams and remove all memberships
+---
+
+# Delete Team
+
+Permanently delete a team and all associated memberships and permissions.
+
+## Endpoint
+
+```
+DELETE /api/v1/teams/{team_id}
+```
+
+## Authentication
+
+**Required:** 
+- Client API (if user has `$delete_team` permission)
+- Server API or Admin API (unrestricted)
+
+<Warning>
+This operation is permanent and cannot be undone. All team data and memberships will be deleted.
+</Warning>
+
+## Path Parameters
+
+<ParamField path="team_id" type="string" required>
+  Unique identifier of the team to delete
+</ParamField>
+
+## Response
+
+Returns success status with no body.
+
+## Example Request (Client)
+
+```bash
+curl -X DELETE https://api.stack-auth.com/api/v1/teams/cce084a3-28b7-418e-913e-c8ee6d802ea4 \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Publishable-Client-Key: your_publishable_key" \
+  -H "X-Stack-Access-Type: client" \
+  -H "X-Stack-Access-Token: user_access_token"
+```
+
+## Example Request (Server)
+
+```bash
+curl -X DELETE https://api.stack-auth.com/api/v1/teams/cce084a3-28b7-418e-913e-c8ee6d802ea4 \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Secret-Server-Key: your_secret_key" \
+  -H "X-Stack-Access-Type: server"
+```
+
+## Example Response
+
+```
+Status: 200 OK
+```
+
+## Error Responses
+
+### 403 Forbidden
+
+**Missing Permission**
+
+```json
+{
+  "code": "INSUFFICIENT_PERMISSIONS",
+  "message": "You do not have permission to delete this team. Required permission: $delete_team"
+}
+```
+
+**Not a Team Member**
+
+```json
+{
+  "code": "TEAM_MEMBERSHIP_REQUIRED",
+  "message": "You must be a member of this team"
+}
+```
+
+### 404 Not Found
+
+**Team Not Found**
+
+```json
+{
+  "code": "TEAM_NOT_FOUND",
+  "message": "Team not found"
+}
+```
+
+## What Gets Deleted
+
+When a team is deleted, the following data is permanently removed:
+
+### Team Data
+- Team profile (name, image, metadata)
+- All metadata (client, read-only, server)
+- Team settings and configuration
+
+### Associated Data
+- **Team memberships**: All users are removed from team
+- **Team permissions**: All permission grants are revoked
+- **Team invitations**: Pending invitations are cancelled
+- **Team-scoped data**: Any team-specific application data
+
+### What's Preserved
+
+- **Users**: Team members are NOT deleted
+- **User data**: User profiles remain intact
+- **Audit logs**: Deletion event is logged
+- **External references**: Your app may need cleanup
+
+## Permission Requirements
+
+### Client API
+
+User must have `$delete_team` permission for the team:
+
+- Automatically granted to team creators
+- Can be granted to other members
+- Checked recursively through permission inheritance
+
+### Server/Admin API
+
+No permission checks. Full access to delete any team.
+
+## Personal Teams
+
+Special considerations for personal teams:
+
+- If user's only team, deletion may be restricted
+- Check project settings for personal team behavior
+- Consider reassigning as selected team before deletion
+
+## Confirmation Pattern
+
+Always confirm team deletion with users:
+
+```javascript
+const deleteTeam = async (teamId) => {
+  const team = await fetchTeam(teamId);
+  
+  const confirmed = confirm(
+    `Are you sure you want to delete "${team.display_name}"? ` +
+    `This will remove all ${team.member_count} members and cannot be undone.`
+  );
+  
+  if (!confirmed) return;
+  
+  try {
+    await fetch(`https://api.stack-auth.com/api/v1/teams/${teamId}`, {
+      method: 'DELETE',
+      headers: {
+        'X-Stack-Project-Id': projectId,
+        'X-Stack-Publishable-Client-Key': publishableKey,
+        'X-Stack-Access-Type': 'client',
+        'X-Stack-Access-Token': accessToken
+      }
+    });
+    
+    // Redirect to teams list
+    window.location.href = '/teams';
+  } catch (error) {
+    alert('Failed to delete team. Please try again.');
+  }
+};
+```
+
+## Soft Delete Alternative
+
+Instead of permanent deletion, consider archiving:
+
+```bash
+PATCH /api/v1/teams/{team_id}
+```
+
+```json
+{
+  "client_metadata": {
+    "archived": true,
+    "archived_at": "2024-01-03T12:00:00Z",
+    "archived_by": "user_id"
+  },
+  "display_name": "[Archived] Team Name"
+}
+```
+
+Benefits:
+- Reversible
+- Preserves data for auditing
+- Maintains referential integrity
+- Can be permanently deleted later
+
+## Member Notification
+
+Notify team members before deletion:
+
+1. **List members**:
+   ```bash
+   GET /api/v1/team-memberships?team_id={team_id}
+   ```
+
+2. **Send notifications** to each member
+
+3. **Wait grace period** (e.g., 7 days)
+
+4. **Delete team** if no objections
+
+## Cascading Effects
+
+Deletion automatically handles:
+
+- **Memberships**: Removed from all users
+- **Permissions**: Team-scoped permissions revoked
+- **Invitations**: Pending invites cancelled
+- **Selected Team**: Users with this as selected team get it set to null
+
+## External Cleanup
+
+Your application may need to:
+
+- Delete team-scoped resources
+- Update billing systems
+- Remove team from integrations
+- Clean up team-specific data
+- Update analytics
+
+Use the `team.deleted` webhook for cleanup.
+
+## Webhooks
+
+Deleting a team triggers the `team.deleted` webhook event:
+
+```json
+{
+  "event": "team.deleted",
+  "data": {
+    "team_id": "cce084a3-28b7-418e-913e-c8ee6d802ea4",
+    "display_name": "Engineering Team",
+    "deleted_at": "2024-01-03T12:00:00Z",
+    "deleted_by": "user_id"
+  }
+}
+```
+
+Use this to:
+- Clean up external resources
+- Send notifications
+- Update analytics
+- Remove cached data
+- Trigger billing adjustments
+
+## Rate Limiting
+
+Team deletions are rate-limited:
+
+- Client API: 10 deletions per hour
+- Server API: 100 deletions per minute
+- Admin API: Unlimited
+
+## Best Practices
+
+1. **Always Confirm**: Require explicit user confirmation
+2. **Check Dependencies**: Verify no critical dependencies
+3. **Notify Members**: Inform team members in advance
+4. **Backup Data**: Export team data before deletion
+5. **Grace Period**: Implement soft delete with grace period
+6. **Audit Trail**: Log deletion events for compliance
+7. **External Cleanup**: Handle external resources via webhooks
+
+## Recovery
+
+Once deleted, teams cannot be recovered. Consider:
+
+- Implementing soft delete first
+- Exporting team data before deletion
+- Database backups (contact support)
+
+## Common Use Cases
+
+### Cleanup Inactive Teams
+
+```javascript
+// Archive teams with no activity
+const inactiveTeams = teams.filter(
+  t => t.last_activity < thirtyDaysAgo
+);
+
+for (const team of inactiveTeams) {
+  await archiveTeam(team.id);
+}
+```
+
+### User-Initiated Deletion
+
+```javascript
+// Allow team owners to delete their teams
+if (user.hasPermission(teamId, '$delete_team')) {
+  await deleteTeam(teamId);
+}
+```
+
+### Bulk Deletion (Admin)
+
+```javascript
+// Admin cleanup of test teams
+const testTeams = teams.filter(
+  t => t.display_name.startsWith('[Test]')
+);
+
+for (const team of testTeams) {
+  await deleteTeam(team.id); // Server API
+}
+```
+
+## Related Endpoints
+
+- [Get Team](/api/teams/get) - Verify team exists
+- [Update Team](/api/teams/update) - Soft delete alternative
+- [List Team Members](/api/users/list) - Check member count
+- [Revoke Permission](/api/permissions/revoke) - Remove specific permissions

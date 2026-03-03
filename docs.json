@@ -1,122 +1,185 @@
 {
   "$schema": "https://mintlify.com/docs.json",
-  "theme": "mint",
-  "name": "Mint Starter Kit",
+  "name": "Stack Auth",
+  "theme": "palm",
   "colors": {
-    "primary": "#16A34A",
-    "light": "#07C983",
-    "dark": "#15803D"
+    "primary": "#6366f1",
+    "light": "#818cf8",
+    "dark": "#4f46e5"
   },
-  "favicon": "/favicon.svg",
+  "navbar": {
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/stack-auth/stack-auth"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/stack-auth/stack-auth"
+    }
+  },
   "navigation": {
     "tabs": [
       {
-        "tab": "Guides",
+        "tab": "Documentation",
         "groups": [
           {
-            "group": "Getting started",
+            "group": "Get Started",
             "pages": [
-              "index",
+              "introduction",
               "quickstart",
-              "development"
+              "installation"
             ]
           },
           {
-            "group": "Customization",
+            "group": "Core Concepts",
             "pages": [
-              "essentials/settings",
-              "essentials/navigation"
+              "concepts/authentication",
+              "concepts/authorization",
+              "concepts/teams",
+              "concepts/session-management"
             ]
           },
           {
-            "group": "Writing content",
+            "group": "Authentication",
             "pages": [
-              "essentials/markdown",
-              "essentials/code",
-              "essentials/images",
-              "essentials/reusable-snippets"
+              "auth/oauth",
+              "auth/password",
+              "auth/magic-link",
+              "auth/passkeys",
+              "auth/mfa",
+              "auth/m2m"
             ]
           },
           {
-            "group": "AI tools",
+            "group": "Components",
             "pages": [
-              "ai-tools/cursor",
-              "ai-tools/claude-code",
-              "ai-tools/windsurf"
+              "components/sign-in",
+              "components/sign-up",
+              "components/account-settings",
+              "components/user-button",
+              "components/team-switcher"
+            ]
+          },
+          {
+            "group": "User Management",
+            "pages": [
+              "users/overview",
+              "users/profile",
+              "users/permissions",
+              "users/impersonation"
+            ]
+          },
+          {
+            "group": "Teams & Organizations",
+            "pages": [
+              "teams/overview",
+              "teams/invitations",
+              "teams/roles",
+              "teams/permissions"
+            ]
+          },
+          {
+            "group": "Integrations",
+            "pages": [
+              "integrations/convex",
+              "integrations/supabase",
+              "integrations/stripe"
+            ]
+          },
+          {
+            "group": "Advanced",
+            "pages": [
+              "advanced/webhooks",
+              "advanced/emails",
+              "advanced/oauth-connections",
+              "advanced/analytics",
+              "advanced/self-hosting"
             ]
           }
         ]
       },
       {
-        "tab": "API reference",
+        "tab": "API Reference",
         "groups": [
           {
-            "group": "API documentation",
+            "group": "Overview",
             "pages": [
-              "api-reference/introduction"
+              "api/overview",
+              "api/authentication"
             ]
           },
           {
-            "group": "Endpoint examples",
+            "group": "Auth Endpoints",
             "pages": [
-              "api-reference/endpoint/get",
-              "api-reference/endpoint/create",
-              "api-reference/endpoint/delete",
-              "api-reference/endpoint/webhook"
+              "api/auth/sign-in",
+              "api/auth/sign-up",
+              "api/auth/sign-out",
+              "api/auth/oauth",
+              "api/auth/magic-link",
+              "api/auth/mfa"
+            ]
+          },
+          {
+            "group": "Users",
+            "pages": [
+              "api/users/list",
+              "api/users/get",
+              "api/users/create",
+              "api/users/update",
+              "api/users/delete"
+            ]
+          },
+          {
+            "group": "Teams",
+            "pages": [
+              "api/teams/list",
+              "api/teams/get",
+              "api/teams/create",
+              "api/teams/update",
+              "api/teams/delete"
+            ]
+          },
+          {
+            "group": "Permissions",
+            "pages": [
+              "api/permissions/check",
+              "api/permissions/grant",
+              "api/permissions/revoke"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "SDK Reference",
+        "groups": [
+          {
+            "group": "Next.js",
+            "pages": [
+              "sdk/nextjs/overview",
+              "sdk/nextjs/stackapp",
+              "sdk/nextjs/server-actions",
+              "sdk/nextjs/middleware"
+            ]
+          },
+          {
+            "group": "React",
+            "pages": [
+              "sdk/react/overview",
+              "sdk/react/hooks",
+              "sdk/react/components"
+            ]
+          },
+          {
+            "group": "JavaScript",
+            "pages": [
+              "sdk/js/overview",
+              "sdk/js/client",
+              "sdk/js/methods"
             ]
           }
         ]
       }
-    ],
-    "global": {
-      "anchors": [
-        {
-          "anchor": "Documentation",
-          "href": "https://mintlify.com/docs",
-          "icon": "book-open-cover"
-        },
-        {
-          "anchor": "Blog",
-          "href": "https://mintlify.com/blog",
-          "icon": "newspaper"
-        }
-      ]
-    }
-  },
-  "logo": {
-    "light": "/logo/light.svg",
-    "dark": "/logo/dark.svg"
-  },
-  "navbar": {
-    "links": [
-      {
-        "label": "Support",
-        "href": "mailto:hi@mintlify.com"
-      }
-    ],
-    "primary": {
-      "type": "button",
-      "label": "Dashboard",
-      "href": "https://dashboard.mintlify.com"
-    }
-  },
-  "contextual": {
-    "options": [
-     "copy",
-     "view",
-     "chatgpt",
-     "claude",
-     "perplexity",
-     "mcp",
-     "cursor",
-     "vscode"
-   ]
-  },
-  "footer": {
-    "socials": {
-      "x": "https://x.com/mintlify",
-      "github": "https://github.com/mintlify",
-      "linkedin": "https://linkedin.com/company/mintlify"
-    }
+    ]
   }
 }

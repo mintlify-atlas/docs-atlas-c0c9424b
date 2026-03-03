@@ -1,0 +1,287 @@
+---
+title: Create Team
+description: Create new teams and optionally add members
+---
+
+# Create Team
+
+Create a new team and optionally add the creator as a member.
+
+## Endpoint
+
+```
+POST /api/v1/teams
+```
+
+## Authentication
+
+**Required:** 
+- Client API (if client team creation is enabled)
+- Server API or Admin API (always allowed)
+
+## Request Body
+
+<ParamField body="display_name" type="string" required>
+  Team's display name
+</ParamField>
+
+<ParamField body="profile_image_url" type="string">
+  URL or base64 encoded image data for team profile image
+</ParamField>
+
+<ParamField body="creator_user_id" type="string">
+  User ID to add as team creator and first member. Client API must use `me` if provided.
+</ParamField>
+
+<ParamField body="client_metadata" type="object">
+  Custom metadata readable and writable by client
+</ParamField>
+
+<ParamField body="client_read_only_metadata" type="object">
+  Custom metadata readable by client, writable only by server
+</ParamField>
+
+<ParamField body="server_metadata" type="object">
+  Custom metadata only accessible by server
+</ParamField>
+
+## Response
+
+Returns the created team object.
+
+<ResponseField name="id" type="string">
+  Unique identifier for the created team
+</ResponseField>
+
+<ResponseField name="display_name" type="string">
+  Team's display name
+</ResponseField>
+
+<ResponseField name="profile_image_url" type="string | null">
+  URL to team's profile image
+</ResponseField>
+
+<ResponseField name="created_at_millis" type="number">
+  Timestamp when team was created
+</ResponseField>
+
+<ResponseField name="client_metadata" type="object">
+  Client-accessible metadata
+</ResponseField>
+
+<ResponseField name="client_read_only_metadata" type="object">
+  Client-readable metadata
+</ResponseField>
+
+<ResponseField name="server_metadata" type="object">
+  Server-only metadata
+</ResponseField>
+
+## Example Request (Client)
+
+```bash
+curl -X POST https://api.stack-auth.com/api/v1/teams \
+  -H "Content-Type: application/json" \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Publishable-Client-Key: your_publishable_key" \
+  -H "X-Stack-Access-Type: client" \
+  -H "X-Stack-Access-Token: user_access_token" \
+  -d '{
+    "display_name": "Product Team",
+    "creator_user_id": "me",
+    "client_metadata": {
+      "department": "product",
+      "color": "#10B981"
+    }
+  }'
+```
+
+## Example Request (Server)
+
+```bash
+curl -X POST https://api.stack-auth.com/api/v1/teams \
+  -H "Content-Type: application/json" \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Secret-Server-Key: your_secret_key" \
+  -H "X-Stack-Access-Type: server" \
+  -d '{
+    "display_name": "Sales Team",
+    "profile_image_url": "https://example.com/team-avatar.png",
+    "creator_user_id": "550e8400-e29b-41d4-a716-446655440000",
+    "server_metadata": {
+      "billing_enabled": true,
+      "tier": "premium"
+    }
+  }'
+```
+
+## Example Response
+
+```json
+{
+  "id": "aae084a3-28b7-418e-913e-c8ee6d802ea9",
+  "display_name": "Product Team",
+  "profile_image_url": null,
+  "created_at_millis": 1704326400000,
+  "client_metadata": {
+    "department": "product",
+    "color": "#10B981"
+  },
+  "client_read_only_metadata": {},
+  "server_metadata": {}
+}
+```
+
+## Error Responses
+
+### 403 Forbidden
+
+**Client Team Creation Disabled**
+
+```json
+{
+  "code": "FORBIDDEN",
+  "message": "Client team creation is disabled for this project"
+}
+```
+
+**Cannot Create as Other User**
+
+```json
+{
+  "code": "FORBIDDEN",
+  "message": "You cannot create a team as a user that is not yourself"
+}
+```
+
+### 400 Bad Request
+
+**Invalid Profile Image**
+
+```json
+{
+  "code": "BAD_REQUEST",
+  "message": "Invalid profile image URL or base64 data"
+}
+```
+
+**User Not Found**
+
+```json
+{
+  "code": "USER_NOT_FOUND",
+  "message": "Creator user not found"
+}
+```
+
+## Creator Membership
+
+When `creator_user_id` is provided:
+
+1. User is added as the first team member
+2. User receives creator-level permissions:
+   - `$update_team` - Can update team settings
+   - `$delete_team` - Can delete the team
+   - `$invite_members` - Can invite new members
+   - `$manage_permissions` - Can manage team permissions
+
+## Client Restrictions
+
+When using Client API:
+
+- Must enable "Allow client team creation" in project settings
+- Can only set `creator_user_id` to `me` (current user)
+- Cannot set `client_read_only_metadata` or `server_metadata`
+- Profile image must be base64 or public URL
+
+## Profile Images
+
+Supported formats:
+
+1. **HTTP(S) URL**: `https://example.com/team-logo.png`
+2. **Base64 Data**: `data:image/png;base64,iVBORw0KGgo...`
+
+Base64 images are automatically uploaded to Stack Auth CDN and replaced with permanent URLs.
+
+**Image Requirements**:
+- Max size: 5MB
+- Formats: JPEG, PNG, GIF, WebP
+- Recommended: Square images, 400x400px or larger
+
+## Team Permissions
+
+Default team creator permissions:
+
+- `$update_team` - Update team settings
+- `$delete_team` - Delete the team
+- `$invite_members` - Add new members
+- `$remove_members` - Remove members
+- `$manage_permissions` - Grant/revoke permissions
+
+Configure default permissions in project settings.
+
+## Metadata
+
+### Client Metadata
+Readable and writable by team members in Client API.
+
+Common uses:
+- Team settings
+- Display preferences
+- Feature flags
+
+### Client Read-Only Metadata
+Readable by team members, writable only by Server/Admin API.
+
+Common uses:
+- Team creation info
+- Onboarding status
+- Public statistics
+
+### Server Metadata
+Only accessible via Server/Admin API.
+
+Common uses:
+- Billing information
+- Internal notes
+- Integration IDs
+- Sensitive data
+
+## Configuration
+
+Enable client team creation:
+
+1. Go to **Teams** → **Settings** in dashboard
+2. Toggle **Allow client team creation**
+3. Configure default permissions
+4. Set team creation limits (optional)
+
+## Webhooks
+
+Creating a team triggers the `team.created` webhook event:
+
+```json
+{
+  "event": "team.created",
+  "data": {
+    "id": "aae084a3-28b7-418e-913e-c8ee6d802ea9",
+    "display_name": "Product Team",
+    "created_at_millis": 1704326400000
+  }
+}
+```
+
+## Use Cases
+
+- **Organization Onboarding**: Create teams during setup
+- **Department Management**: Create teams for departments
+- **Project Teams**: Create teams for specific projects
+- **Self-Service**: Allow users to create their own teams
+- **Multi-Tenancy**: Each customer gets their own team
+
+## Related Endpoints
+
+- [List Teams](/api/teams/list) - Get all teams
+- [Get Team](/api/teams/get) - Retrieve team details
+- [Update Team](/api/teams/update) - Modify team data
+- [Delete Team](/api/teams/delete) - Remove team

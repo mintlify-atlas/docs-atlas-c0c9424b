@@ -1,0 +1,219 @@
+---
+title: React SDK Overview
+description: Stack Auth's React SDK for building authenticated applications
+---
+
+Stack Auth's React SDK provides hooks, components, and utilities for building authenticated React applications.
+
+## Installation
+
+```bash
+npm install @stackframe/react
+```
+
+For Next.js applications, use `@stackframe/stack` instead.
+
+## Quick Start
+
+### 1. Create a Stack App
+
+```tsx
+// stack.ts
+import { StackClientApp } from '@stackframe/react';
+
+export const stackClientApp = new StackClientApp({
+  tokenStore: 'cookie',
+});
+```
+
+### 2. Wrap Your App with StackProvider
+
+```tsx
+// App.tsx
+import { StackProvider } from '@stackframe/react';
+import { stackClientApp } from './stack';
+
+function App() {
+  return (
+    <StackProvider app={stackClientApp}>
+      <YourApp />
+    </StackProvider>
+  );
+}
+```
+
+### 3. Use Authentication Hooks
+
+```tsx
+// components/UserProfile.tsx
+import { useUser } from '@stackframe/react';
+
+export function UserProfile() {
+  const user = useUser();
+  
+  if (!user) {
+    return <div>Not signed in</div>;
+  }
+  
+  return (
+    <div>
+      <h1>Welcome, {user.displayName}!</h1>
+      <p>Email: {user.primaryEmail}</p>
+    </div>
+  );
+}
+```
+
+## Core Concepts
+
+### StackProvider
+
+The `StackProvider` component manages authentication state and provides context to your app:
+
+```tsx
+import { StackProvider, StackTheme } from '@stackframe/react';
+import { stackClientApp } from './stack';
+
+function App() {
+  return (
+    <StackProvider app={stackClientApp}>
+      <StackTheme>
+        <YourApp />
+      </StackTheme>
+    </StackProvider>
+  );
+}
+```
+
+<ParamField path="app" type="StackClientApp" required>
+  Your Stack client app instance
+</ParamField>
+
+<ParamField path="lang" type="string">
+  Language code for internationalization (e.g., 'en', 'es')
+</ParamField>
+
+<ParamField path="translationOverrides" type="Record<string, string>">
+  Custom translations that override default text
+</ParamField>
+
+### StackHandler
+
+The `StackHandler` component handles authentication flows:
+
+```tsx
+import { StackHandler } from '@stackframe/react';
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { stackClientApp } from './stack';
+
+function HandlerRoutes() {
+  const location = useLocation();
+  
+  return (
+    <StackHandler 
+      app={stackClientApp} 
+      location={location.pathname} 
+      fullPage 
+    />
+  );
+}
+
+function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/handler/*" element={<HandlerRoutes />} />
+        <Route path="/" element={<Home />} />
+      </Routes>
+    </BrowserRouter>
+  );
+}
+```
+
+<ParamField path="app" type="StackClientApp" required>
+  Your Stack client app instance
+</ParamField>
+
+<ParamField path="location" type="string" required>
+  Current pathname from your router
+</ParamField>
+
+<ParamField path="fullPage" type="boolean" default={false}>
+  Whether to render as a full page (centered with padding)
+</ParamField>
+
+## Features
+
+<CardGroup cols={2}>
+  <Card title="React Hooks" icon="hook" href="/sdk/react/hooks">
+    `useUser()`, `useStackApp()`, and more
+  </Card>
+  <Card title="UI Components" icon="palette" href="/sdk/react/components">
+    Pre-built authentication components
+  </Card>
+</CardGroup>
+
+## Token Storage
+
+Choose how authentication tokens are stored:
+
+```tsx
+import { StackClientApp } from '@stackframe/react';
+
+// Cookie-based storage (recommended)
+const app = new StackClientApp({
+  tokenStore: 'cookie',
+});
+
+// Local storage
+const app2 = new StackClientApp({
+  tokenStore: 'localStorage',
+});
+
+// Session storage
+const app3 = new StackClientApp({
+  tokenStore: 'sessionStorage',
+});
+
+// Memory-only (lost on refresh)
+const app4 = new StackClientApp({
+  tokenStore: 'memory',
+});
+```
+
+## Environment Variables
+
+Stack Auth reads configuration from environment variables:
+
+```bash
+REACT_APP_STACK_PROJECT_ID=your_project_id
+REACT_APP_STACK_PUBLISHABLE_CLIENT_KEY=your_publishable_key
+```
+
+## TypeScript Support
+
+Stack Auth is written in TypeScript and provides full type safety:
+
+```tsx
+import { CurrentUser, useUser } from '@stackframe/react';
+
+function Profile() {
+  const user: CurrentUser | null = useUser();
+  
+  if (!user) return null;
+  
+  // TypeScript knows all available properties
+  return <div>{user.displayName}</div>;
+}
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Hooks Reference" icon="hook" href="/sdk/react/hooks">
+    Learn about all available React hooks
+  </Card>
+  <Card title="Components" icon="puzzle-piece" href="/sdk/react/components">
+    Explore pre-built UI components
+  </Card>
+</CardGroup>

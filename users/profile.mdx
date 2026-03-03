@@ -1,0 +1,396 @@
+---
+title: User Profiles and Data
+description: Managing user profile information, authentication methods, and metadata
+---
+
+User profiles in Stack Auth contain identity information, authentication methods, and custom metadata. This guide covers how to work with user profile data.
+
+## Profile Information
+
+### Basic Fields
+
+```typescript
+interface UserProfile {
+  id: string;                    // UUID
+  display_name: string | null;
+  profile_image_url: string | null;
+  signed_up_at_millis: number;
+  last_active_at_millis: number;
+}
+```
+
+### Updating Profile
+
+**API Request:**
+```http
+PATCH /api/latest/users/{user_id}
+Content-Type: application/json
+
+{
+  "display_name": "Jane Smith",
+  "profile_image_url": "https://example.com/avatar.jpg"
+}
+```
+
+**From Client SDK:**
+```typescript
+const user = useUser();
+await user.update({
+  displayName: "Jane Smith",
+  profileImageUrl: "https://example.com/avatar.jpg"
+});
+```
+
+## Email Management
+
+### Primary Email
+
+Each user has one primary email that serves as their main identifier:
+
+```typescript
+{
+  primary_email: "user@example.com",
+  primary_email_verified: true,
+  primary_email_auth_enabled: true
+}
+```
+
+### Email Verification
+
+Control email verification status:
+
+```http
+PATCH /api/latest/users/{user_id}
+
+{
+  "primary_email_verified": true
+}
+```
+
+**Important:** Setting `primary_email_verified` to `false` when `requireEmailVerification` is enabled will restrict the user.
+
+### Changing Email
+
+When updating a user's email:
+
+1. **Email exists as contact channel**: Promoted to primary
+2. **New email**: Old primary demoted, new primary created
+3. **Setting to null**: Primary demoted to non-primary (not deleted)
+
+```http
+PATCH /api/latest/users/{user_id}
+
+{
+  "primary_email": "newemail@example.com",
+  "primary_email_verified": false
+}
+```
+
+### Email Authentication
+
+Enable or disable authentication via email:
+
+```json
+{
+  "primary_email_auth_enabled": true
+}
+```
+
+**Constraints:**
+- Cannot enable without a primary email
+- Email must be unique per project when used for authentication
+- Verified status is independent of auth enabled status
+
+## Authentication Methods
+
+### Password Authentication
+
+**Set Password:**
+```http
+PATCH /api/latest/users/{user_id}
+
+{
+  "password": "newSecurePassword123"
+}
+```
+
+**Set Password Hash (for migrations):**
+```json
+{
+  "password_hash": "$2a$10$..."
+}
+```
+
+Supports Modular Crypt Format (MCF) hashes.
+
+**Remove Password:**
+```json
+{
+  "password": null
+}
+```
+
+**Note:** Changing a password invalidates all existing sessions.
+
+### OTP (One-Time Password) Authentication
+
+**Enable OTP:**
+```http
+PATCH /api/latest/users/{user_id}
+
+{
+  "otp_auth_enabled": true
+}
+```
+
+**Disable OTP:**
+```json
+{
+  "otp_auth_enabled": false
+}
+```
+
+### Passkey Authentication
+
+**Check Status:**
+```typescript
+const user = await stackServerApp.getUser(userId);
+if (user.passkey_auth_enabled) {
+  console.log("User has passkey configured");
+}
+```
+
+**Remove Passkey:**
+```http
+PATCH /api/latest/users/{user_id}
+
+{
+  "passkey_auth_enabled": false
+}
+```
+
+**Note:** Passkeys cannot be manually enabled via API. Users must register them through the authentication flow.
+
+### OAuth Providers
+
+**View Connected Providers:**
+```typescript
+const user = await stackServerApp.getUser(userId);
+console.log(user.oauth_providers);
+// [
+//   {
+//     id: "github",
+//     account_id: "12345",
+//     email: "user@example.com"
+//   }
+// ]
+```
+
+**Add OAuth Provider (on creation):**
+```http
+POST /api/latest/users
+
+{
+  "primary_email": "user@example.com",
+  "oauth_providers": [
+    {
+      "id": "google",
+      "account_id": "google-user-id",
+      "email": "user@gmail.com"
+    }
+  ]
+}
+```
+
+### TOTP MFA (Two-Factor Authentication)
+
+**Enable TOTP:**
+```http
+PATCH /api/latest/users/{user_id}
+
+{
+  "totp_secret_base64": "BASE64_ENCODED_SECRET"
+}
+```
+
+**Disable TOTP:**
+```json
+{
+  "totp_secret_base64": null
+}
+```
+
+**Check MFA Status:**
+```typescript
+{
+  requires_totp_mfa: true
+}
+```
+
+## User Metadata
+
+### Client Metadata
+
+Stored preferences and settings accessible to the client:
+
+```http
+PATCH /api/latest/users/{user_id}
+
+{
+  "client_metadata": {
+    "theme": "dark",
+    "notifications_enabled": true,
+    "language": "en"
+  }
+}
+```
+
+**From Client:**
+```typescript
+const user = useUser();
+await user.update({
+  clientMetadata: {
+    ...user.clientMetadata,
+    theme: 'dark'
+  }
+});
+```
+
+### Client Read-Only Metadata
+
+Data visible to clients but only modifiable server-side:
+
+```http
+PATCH /api/latest/users/{user_id}
+
+{
+  "client_read_only_metadata": {
+    "subscription_tier": "premium",
+    "trial_ends_at": "2024-12-31",
+    "feature_flags": ["beta_feature_1"]
+  }
+}
+```
+
+**Access from Client:**
+```typescript
+const user = useUser();
+console.log(user.clientReadOnlyMetadata.subscription_tier);
+```
+
+### Server Metadata
+
+Sensitive data only accessible server-side:
+
+```http
+PATCH /api/latest/users/{user_id}
+
+{
+  "server_metadata": {
+    "stripe_customer_id": "cus_123456",
+    "internal_notes": "VIP customer",
+    "risk_score": 0.1,
+    "account_manager": "john@company.com"
+  }
+}
+```
+
+**Important:** Server metadata is never sent to the client.
+
+### Clear Metadata
+
+To clear metadata, set it to `null`:
+
+```json
+{
+  "client_metadata": null
+}
+```
+
+## User Schema (Prisma)
+
+From `schema.prisma`:
+
+```prisma
+model ProjectUser {
+  tenancyId              String
+  projectUserId          String   @default(uuid())
+  
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+  lastActiveAt           DateTime @default(now())
+  
+  displayName            String?
+  serverMetadata         Json?
+  clientReadOnlyMetadata Json?
+  clientMetadata         Json?
+  profileImageUrl        String?
+  requiresTotpMfa        Boolean  @default(false)
+  totpSecret             Bytes?
+  isAnonymous            Boolean  @default(false)
+  
+  // Restriction fields
+  restrictedByAdmin               Boolean @default(false)
+  restrictedByAdminReason         String?
+  restrictedByAdminPrivateDetails String?
+  
+  // Relations
+  contactChannels          ContactChannel[]
+  authMethods              AuthMethod[]
+  projectUserOAuthAccounts ProjectUserOAuthAccount[]
+  teamMembers              TeamMember[]
+  directPermissions        ProjectUserDirectPermission[]
+}
+```
+
+## Contact Channels
+
+Users can have multiple contact channels (currently only EMAIL supported):
+
+```typescript
+model ContactChannel {
+  type        ContactChannelType  // EMAIL
+  isPrimary   BooleanTrue?
+  usedForAuth BooleanTrue?
+  isVerified  Boolean
+  value       String
+}
+```
+
+Constraints:
+- One primary contact channel per type per user
+- Only one contact channel with same value+type can be used for auth per project
+
+## Anonymous to Regular User Conversion
+
+Convert anonymous users to regular users:
+
+```http
+PATCH /api/latest/users/{user_id}
+
+{
+  "is_anonymous": false,
+  "primary_email": "user@example.com",
+  "password": "securePassword123"
+}
+```
+
+When converting:
+- Personal team name is updated if it was using the default
+- User becomes unrestricted if email verification requirements are met
+
+## Best Practices
+
+1. **Profile Images**: Use CDN URLs or base64 for profile images
+2. **Metadata Structure**: Keep consistent schema across users
+3. **Email Uniqueness**: Ensure emails are unique when enabling auth
+4. **Password Changes**: Notify users when passwords change
+5. **Metadata Size**: Keep metadata reasonably sized (< 1MB)
+6. **Sensitive Data**: Always use server metadata for sensitive information
+7. **Email Verification**: Verify emails before enabling authentication
+
+## Next Steps
+
+- [User Permissions](/users/permissions)
+- [User Impersonation](/users/impersonation)
+- [Team Management](/teams/overview)

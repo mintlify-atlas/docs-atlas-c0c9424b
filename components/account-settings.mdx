@@ -1,0 +1,235 @@
+---
+title: "AccountSettings"
+description: "A comprehensive account management interface with profile, security, team, and billing settings"
+---
+
+## Overview
+
+The `AccountSettings` component provides a full-featured account management interface for your users. It includes tabbed sections for profile information, authentication settings, notifications, active sessions, API keys, payments, and team management.
+
+## Usage
+
+```tsx
+import { AccountSettings } from '@stackframe/stack';
+
+export default function SettingsPage() {
+  return <AccountSettings />;
+}
+```
+
+### Full Page Mode
+
+```tsx
+<AccountSettings fullPage />
+```
+
+## Props
+
+<ParamField path="fullPage" type="boolean" default="false">
+  Renders the component in full-page mode with proper layout and padding.
+</ParamField>
+
+<ParamField path="extraItems" type="array">
+  Additional custom tabs to add to the settings interface. Each item requires:
+  - `title`: Tab display name
+  - `content`: React component to render
+  - `id`: Unique identifier
+  - `icon` or `iconName`: Icon to display (either a React node or a Lucide icon name)
+</ParamField>
+
+<ParamField path="mockUser" type="object">
+  Mock user data for testing or demo purposes:
+  - `displayName`: User's display name
+  - `profileImageUrl`: User's profile image URL
+</ParamField>
+
+<ParamField path="mockApiKeys" type="array">
+  Mock API keys for testing the API keys section.
+</ParamField>
+
+<ParamField path="mockProject" type="object">
+  Mock project configuration:
+  - `config.allowUserApiKeys`: Enable/disable API keys feature
+  - `config.clientTeamCreationEnabled`: Enable/disable team creation
+</ParamField>
+
+<ParamField path="mockSessions" type="array">
+  Mock session data for testing the active sessions section.
+</ParamField>
+
+## Examples
+
+### Basic Account Settings
+
+```tsx
+import { AccountSettings } from '@stackframe/stack';
+
+export default function SettingsPage() {
+  return (
+    <div className="container mx-auto py-8">
+      <AccountSettings fullPage />
+    </div>
+  );
+}
+```
+
+### With Custom Tabs
+
+```tsx
+import { AccountSettings } from '@stackframe/stack';
+import { Palette } from 'lucide-react';
+
+function CustomAppearance() {
+  return <div>Your custom appearance settings</div>;
+}
+
+export default function SettingsPage() {
+  return (
+    <AccountSettings
+      fullPage
+      extraItems={[
+        {
+          title: 'Appearance',
+          id: 'appearance',
+          iconName: 'Settings',
+          content: <CustomAppearance />,
+        },
+      ]}
+    />
+  );
+}
+```
+
+### Standalone Settings Page
+
+```tsx
+import { AccountSettings } from '@stackframe/stack';
+
+export default function AccountSettingsPage() {
+  return <AccountSettings fullPage />;
+}
+```
+
+## Built-in Sections
+
+The AccountSettings component includes these default sections:
+
+### My Profile
+- Display name editing
+- Profile image upload
+- User information display
+
+### Emails & Auth
+- Email address management
+- Password change
+- Passkey management
+- Multi-factor authentication (MFA)
+- One-time password (OTP) settings
+
+### Notifications
+- Notification preferences
+- Email notification settings
+
+### Active Sessions
+- View all active login sessions
+- Session details (location, IP, device)
+- Revoke individual sessions
+- Sign out from all devices
+
+### API Keys (optional)
+- Create and manage user API keys
+- View key details and expiration
+- Revoke API keys
+- Only visible when `allowUserApiKeys` is enabled
+
+### Payments (optional)
+- View and manage subscriptions
+- Payment method management
+- Billing history
+- Only visible when user has products or is team admin of teams with products
+
+### Settings
+- Sign out option
+- Delete account option
+- General account settings
+
+### Teams (optional)
+- View all teams
+- Team-specific settings for each team:
+  - Team profile and image
+  - Display name
+  - Member management
+  - Member invitations
+  - Team API keys
+  - Leave team option
+- Create new team (when enabled)
+
+## Features
+
+### Sidebar Navigation
+
+The component uses a responsive sidebar layout that:
+- Shows all available sections as tabs
+- Supports deep linking with URL fragments (e.g., `#team-abc123`)
+- Organizes content into logical groups
+- Adapts to mobile screens
+
+### Dynamic Content Loading
+
+Many sections use React Suspense for optimal performance:
+- Loading skeletons while data is being fetched
+- Progressive content rendering
+- Smooth user experience
+
+### Conditional Features
+
+Sections are automatically shown/hidden based on:
+- Project configuration (API keys, team creation)
+- User permissions (team admin status)
+- Available features (payments, billing)
+
+### Team Management
+
+When teams are enabled:
+- Each team gets its own dedicated settings page
+- Team admins can manage members and settings
+- Users can switch between personal and team contexts
+- Team creation option appears when enabled
+
+### Available Icon Names
+
+When adding custom tabs with `iconName`, you can use:
+- `Contact`
+- `ShieldCheck`
+- `Bell`
+- `Monitor`
+- `Key`
+- `Settings`
+- `CirclePlus`
+- `CreditCard`
+
+## Styling
+
+The component uses Stack's built-in styling with the `stack-scope` class. All UI elements are consistently styled and support both light and dark themes.
+
+## Deep Linking
+
+You can link directly to specific sections using URL fragments:
+
+```tsx
+// Link to the auth section
+<a href="/handler/account-settings#auth">Manage Authentication</a>
+
+// Link to a specific team
+<a href="/handler/account-settings#team-abc123">Team Settings</a>
+
+// Link to payments
+<a href="/handler/account-settings#payments">Billing</a>
+```
+
+## Related Components
+
+- [UserButton](/components/user-button) - Quick access to account settings
+- [TeamSwitcher](/components/team-switcher) - Switch between teams
+- [SignIn](/components/sign-in) - User authentication
+- [SignUp](/components/sign-up) - User registration

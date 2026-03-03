@@ -1,0 +1,134 @@
+---
+title: Stack Auth - Open-Source Authentication Platform
+description: The developer-friendly, fully open-source authentication solution for Next.js, React, and JavaScript applications.
+---
+
+# Stack Auth: The Open-Source Auth Platform
+
+Stack Auth is a managed user authentication solution that's developer-friendly and fully open-source (licensed under MIT and AGPL). Get started in just five minutes and scale as your project grows.
+
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Get authentication running in your Next.js app in under 5 minutes
+  </Card>
+  <Card title="Installation" icon="download" href="/installation">
+    Detailed installation instructions for Next.js, React, and JavaScript
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/overview">
+    Complete REST API documentation for custom integrations
+  </Card>
+  <Card title="Components" icon="puzzle-piece" href="/components/sign-in">
+    Pre-built UI components for sign-in, sign-up, and account settings
+  </Card>
+</CardGroup>
+
+## Why Stack Auth?
+
+Stack Auth combines the best of both worlds: the convenience of a managed service with the freedom of open-source software.
+
+<CardGroup cols={3}>
+  <Card title="Fully Open Source" icon="code-branch">
+    MIT and AGPL licensed. Export your user data and self-host at any time, for free.
+  </Card>
+  <Card title="Developer-Friendly" icon="terminal">
+    Idiomatic Next.js APIs built on server components, React hooks, and route handlers.
+  </Card>
+  <Card title="Production-Ready" icon="shield-check">
+    Complete authentication and user management out of the box.
+  </Card>
+</CardGroup>
+
+## Key Features
+
+### Authentication Components
+
+Pre-built `<SignIn/>` and `<SignUp/>` components that support:
+- **OAuth** - Google, GitHub, Microsoft, and more with shared development keys
+- **Password credentials** - Traditional email/password authentication
+- **Magic links** - Passwordless email authentication
+- **Passkeys** - Biometric and security key authentication
+- **Dark/light mode** - Automatic theme support
+
+### User Management
+
+<CardGroup cols={2}>
+  <Card title="User Dashboard" icon="users">
+    Filter, analyze, and edit users. Replaces the first internal tool you'd build.
+  </Card>
+  <Card title="Account Settings" icon="gear">
+    Let users update profiles, verify emails, and change passwords - zero setup required.
+  </Card>
+  <Card title="Multi-Tenancy & Teams" icon="building">
+    B2B customer management with organizations that scale to millions.
+  </Card>
+  <Card title="Role-Based Access Control" icon="lock">
+    Define permission graphs and assign to users. Org-specific roles supported.
+  </Card>
+</CardGroup>
+
+### Advanced Features
+
+- **OAuth Connections** - Manage access tokens for third-party APIs (Google Calendar, Outlook, etc.)
+- **Webhooks** - Get notified when users interact with your product (built on Svix)
+- **Automatic Emails** - Customizable emails for sign-up, password reset, and verification
+- **JWT Handling** - Automatic management of refresh tokens, access tokens, and cookies
+- **M2M Authentication** - Short-lived access tokens for machine-to-machine communication
+- **User Impersonation** - Debug and support by logging in as users
+
+## Framework Support
+
+<CodeGroup>
+```jsx Next.js
+import { StackServerApp } from "@stackframe/stack";
+
+export const stackServerApp = new StackServerApp({
+  tokenStore: "nextjs-cookie",
+});
+```
+
+```jsx React
+import { StackProvider } from "@stackframe/stack";
+
+function App() {
+  return (
+    <StackProvider app={stackApp}>
+      {/* Your app */}
+    </StackProvider>
+  );
+}
+```
+
+```javascript JavaScript
+import { StackClientApp } from "@stackframe/stack";
+
+const stack = new StackClientApp({
+  projectId: "your-project-id",
+  publishableClientKey: "your-publishable-key",
+});
+```
+</CodeGroup>
+
+## What Makes Stack Auth Different?
+
+Ask yourself about other auth solutions:
+
+- Is it **open-source**?
+- Is it **developer-friendly**, well-documented, and lets you get started in minutes?
+- Does it do **authentication, authorization, and user management**?
+
+If you answered "no" to any of these questions, that's how Stack Auth is different.
+
+## Get Started
+
+<CardGroup cols={2}>
+  <Card title="5-Minute Quickstart" icon="bolt" href="/quickstart">
+    Follow our quickstart guide to add authentication to your Next.js app
+  </Card>
+  <Card title="View Demo" icon="eye" href="https://demo.stack-auth.com">
+    See Stack Auth in action with our live demo application
+  </Card>
+</CardGroup>
+
+<Note>
+  Stack Auth's managed service is completely optional. You can export your user data and self-host for free at any time.
+</Note>

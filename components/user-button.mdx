@@ -1,0 +1,247 @@
+---
+title: "UserButton"
+description: "A dropdown menu button displaying the current user's avatar and providing quick access to account settings and sign out"
+---
+
+## Overview
+
+The `UserButton` component displays a user's avatar with a dropdown menu containing account-related actions. When no user is signed in, it shows sign-in and sign-up options. The component includes built-in support for theme toggling and custom menu items.
+
+## Usage
+
+```tsx
+import { UserButton } from '@stackframe/stack';
+
+export default function Header() {
+  return (
+    <header>
+      <UserButton />
+    </header>
+  );
+}
+```
+
+### With User Info
+
+```tsx
+<UserButton showUserInfo />
+```
+
+## Props
+
+<ParamField path="showUserInfo" type="boolean" default="false">
+  Displays the user's name and email next to their avatar in the trigger button.
+</ParamField>
+
+<ParamField path="colorModeToggle" type="() => void | Promise<void>">
+  Callback function for theme/color mode toggling. When provided, adds a "Toggle theme" option to the dropdown menu.
+</ParamField>
+
+<ParamField path="extraItems" type="array">
+  Additional menu items to display for authenticated users. Each item requires:
+  - `text`: Display text for the menu item
+  - `icon`: React node containing the icon
+  - `onClick`: Callback function (can be async)
+</ParamField>
+
+<ParamField path="mockUser" type="object">
+  Mock user data for testing or demo purposes:
+  - `displayName`: User's display name
+  - `primaryEmail`: User's email address
+  - `profileImageUrl`: URL to user's profile image
+</ParamField>
+
+## Examples
+
+### Basic Header
+
+```tsx
+import { UserButton } from '@stackframe/stack';
+
+export default function Header() {
+  return (
+    <header className="flex justify-between items-center p-4">
+      <h1>My App</h1>
+      <UserButton />
+    </header>
+  );
+}
+```
+
+### With User Information Display
+
+```tsx
+import { UserButton } from '@stackframe/stack';
+
+export default function Sidebar() {
+  return (
+    <aside className="p-4">
+      <UserButton showUserInfo />
+    </aside>
+  );
+}
+```
+
+### With Theme Toggle
+
+```tsx
+import { UserButton } from '@stackframe/stack';
+import { useState } from 'react';
+
+export default function Header() {
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+
+  const toggleTheme = () => {
+    setTheme(prev => prev === 'light' ? 'dark' : 'light');
+    document.documentElement.classList.toggle('dark');
+  };
+
+  return (
+    <header>
+      <UserButton colorModeToggle={toggleTheme} />
+    </header>
+  );
+}
+```
+
+### With Custom Menu Items
+
+```tsx
+import { UserButton } from '@stackframe/stack';
+import { HelpCircle, Star } from 'lucide-react';
+
+export default function Header() {
+  return (
+    <header>
+      <UserButton
+        extraItems={[
+          {
+            text: 'Help & Support',
+            icon: <HelpCircle className="h-4 w-4" />,
+            onClick: () => window.open('/help', '_blank'),
+          },
+          {
+            text: 'Upgrade to Pro',
+            icon: <Star className="h-4 w-4" />,
+            onClick: async () => {
+              // Handle upgrade flow
+              console.log('Navigate to upgrade page');
+            },
+          },
+        ]}
+      />
+    </header>
+  );
+}
+```
+
+### Complete Example
+
+```tsx
+import { UserButton } from '@stackframe/stack';
+import { Settings, Bell } from 'lucide-react';
+import { useTheme } from 'next-themes';
+
+export default function Navigation() {
+  const { setTheme } = useTheme();
+
+  return (
+    <nav className="border-b">
+      <div className="container flex items-center justify-between py-4">
+        <h1 className="text-xl font-bold">My Application</h1>
+        
+        <UserButton
+          showUserInfo
+          colorModeToggle={() => setTheme(theme => 
+            theme === 'dark' ? 'light' : 'dark'
+          )}
+          extraItems={[
+            {
+              text: 'Preferences',
+              icon: <Settings className="h-4 w-4" />,
+              onClick: () => console.log('Open preferences'),
+            },
+            {
+              text: 'Notifications',
+              icon: <Bell className="h-4 w-4" />,
+              onClick: () => console.log('Open notifications'),
+            },
+          ]}
+        />
+      </div>
+    </nav>
+  );
+}
+```
+
+## Menu Items
+
+The UserButton dropdown menu includes:
+
+### For Authenticated Users
+1. User info header (avatar, name, email)
+2. Account settings link
+3. Custom extra items (if provided)
+4. Toggle theme (if colorModeToggle provided)
+5. Sign out option
+
+### For Unauthenticated Users
+1. "Not signed in" message
+2. Sign in link
+3. Sign up link
+
+## Features
+
+### Avatar Display
+
+- Automatically displays the user's profile image
+- Falls back to user initials if no image is available
+- Circular avatar with consistent sizing
+- Loading skeleton while user data is being fetched
+
+### Responsive Design
+
+- Adapts to different screen sizes
+- Truncates long names and emails with ellipsis
+- Maximum width constraints for readability
+
+### Smart Behavior
+
+- Shows appropriate options based on authentication state
+- Handles async onClick callbacks with proper error handling
+- Provides visual feedback on hover with smooth transitions
+- Prevents jarring hover-enter transitions for snappy feel
+
+### Accessibility
+
+- Keyboard navigation support
+- Focus management
+- ARIA labels for screen readers
+- Outline removal on trigger with proper focus styles
+
+### Mock Mode
+
+When using `mockUser`, navigation actions are logged to console instead of performing actual redirects, perfect for demos and testing.
+
+## Styling
+
+The component uses Stack's design system with:
+- `stack-scope` class for isolated styling
+- Muted background on hover
+- Consistent spacing and typography
+- Support for light and dark themes
+
+## Integration
+
+The UserButton integrates seamlessly with:
+- Stack's authentication system
+- Account settings pages
+- Sign-in/sign-up flows
+- Theme providers (Next.js themes, custom implementations)
+
+## Related Components
+
+- [AccountSettings](/components/account-settings) - Full account management interface
+- [SignIn](/components/sign-in) - User authentication
+- [SignUp](/components/sign-up) - User registration
+- [TeamSwitcher](/components/team-switcher) - Switch between teams

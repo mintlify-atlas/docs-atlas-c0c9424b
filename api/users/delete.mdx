@@ -1,0 +1,254 @@
+---
+title: Delete User
+description: Permanently delete user accounts and associated data
+---
+
+# Delete User
+
+Permanently delete a user account and all associated data from your project.
+
+## Endpoint
+
+```
+DELETE /api/v1/users/{user_id}
+```
+
+## Authentication
+
+**Required:** 
+- Client API (for own user only)
+- Server API or Admin API (for any user)
+
+<Warning>
+This operation is permanent and cannot be undone. All user data will be deleted.
+</Warning>
+
+## Path Parameters
+
+<ParamField path="user_id" type="string" required>
+  User ID to delete, or `me` for the current authenticated user
+</ParamField>
+
+## Response
+
+Returns success status with no body.
+
+## Example Request (Client)
+
+```bash
+curl -X DELETE https://api.stack-auth.com/api/v1/users/me \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Publishable-Client-Key: your_publishable_key" \
+  -H "X-Stack-Access-Type: client" \
+  -H "X-Stack-Access-Token: user_access_token"
+```
+
+## Example Request (Server)
+
+```bash
+curl -X DELETE https://api.stack-auth.com/api/v1/users/550e8400-e29b-41d4-a716-446655440000 \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Secret-Server-Key: your_secret_key" \
+  -H "X-Stack-Access-Type: server"
+```
+
+## Example Response
+
+```
+Status: 200 OK
+```
+
+## Error Responses
+
+### 403 Forbidden
+
+**Insufficient Permissions**
+
+```json
+{
+  "code": "INSUFFICIENT_PERMISSIONS",
+  "message": "You do not have permission to delete this user"
+}
+```
+
+### 404 Not Found
+
+**User Not Found**
+
+```json
+{
+  "code": "USER_NOT_FOUND",
+  "message": "User not found"
+}
+```
+
+## What Gets Deleted
+
+When a user is deleted, the following data is permanently removed:
+
+### User Data
+- User profile (display name, email, profile image)
+- Authentication methods (passwords, OAuth connections, passkeys)
+- Contact channels (email, phone)
+- All metadata (client, server, read-only)
+- Session tokens and refresh tokens
+
+### Associated Data
+- Team memberships
+- Project permissions
+- Team permissions
+- OAuth connected accounts
+- MFA configurations
+- Contact channel verification records
+
+### What's Preserved
+
+- **Teams**: Teams created by the user are NOT deleted
+- **Audit Logs**: Deletion event is logged for compliance
+- **External References**: Your app may have references that need manual cleanup
+
+## Team Ownership Transfer
+
+Before deleting a user who owns teams:
+
+1. **List user's teams**:
+   ```bash
+   GET /api/v1/teams?user_id={user_id}
+   ```
+
+2. **Transfer ownership** by updating team permissions:
+   ```bash
+   POST /api/v1/team-permissions/{team_id}/{new_owner_id}/$delete_team
+   ```
+
+3. **Then delete user**
+
+Alternatively, teams can be deleted separately.
+
+## Self-Service Account Deletion
+
+For GDPR compliance, allow users to delete their own accounts:
+
+```javascript
+const deleteAccount = async () => {
+  const confirmed = confirm(
+    "Are you sure? This will permanently delete your account and all data."
+  );
+  
+  if (!confirmed) return;
+  
+  try {
+    await fetch('https://api.stack-auth.com/api/v1/users/me', {
+      method: 'DELETE',
+      headers: {
+        'X-Stack-Project-Id': projectId,
+        'X-Stack-Publishable-Client-Key': publishableKey,
+        'X-Stack-Access-Type': 'client',
+        'X-Stack-Access-Token': accessToken
+      }
+    });
+    
+    // Clear local storage and redirect
+    localStorage.clear();
+    window.location.href = '/goodbye';
+  } catch (error) {
+    alert('Failed to delete account. Please contact support.');
+  }
+};
+```
+
+## Soft Delete Alternative
+
+Instead of permanent deletion, consider "soft delete" by restricting the user:
+
+```bash
+PATCH /api/v1/users/{user_id}
+```
+
+```json
+{
+  "restricted_by_admin": true,
+  "restricted_by_admin_reason": "Account deleted by user request",
+  "primary_email": null,
+  "display_name": "Deleted User"
+}
+```
+
+Benefits:
+- Preserves referential integrity
+- Allows data recovery if needed
+- Maintains audit trail
+- Can be permanently deleted later
+
+## Cascading Deletes
+
+Stack Auth automatically handles cascading deletes:
+
+- Contact channels → Deleted
+- Auth methods → Deleted
+- Sessions → Invalidated
+- Permissions → Removed
+- Team memberships → Removed
+- OAuth accounts → Disconnected
+
+## External Database Sync
+
+If using external database sync:
+
+1. User deletion is synced to external DB
+2. Check your external database schema
+3. Handle orphaned records in your application
+4. Consider using `user.deleted` webhook
+
+## Webhooks
+
+Deleting a user triggers the `user.deleted` webhook event:
+
+```json
+{
+  "event": "user.deleted",
+  "data": {
+    "user_id": "550e8400-e29b-41d4-a716-446655440000",
+    "deleted_at": "2024-01-03T12:00:00Z"
+  }
+}
+```
+
+Use this webhook to:
+- Clean up external resources
+- Send confirmation email
+- Update analytics
+- Remove cached data
+
+## Rate Limiting
+
+User deletions are rate-limited to prevent abuse:
+
+- Client API: 5 deletions per hour
+- Server API: 100 deletions per minute
+- Admin API: 1000 deletions per minute
+
+## Best Practices
+
+1. **Confirm deletion**: Always require user confirmation
+2. **Backup data**: Export user data before deletion if needed
+3. **Handle references**: Clean up foreign keys in your database
+4. **Grace period**: Consider implementing a grace period
+5. **Audit logging**: Log deletion events for compliance
+6. **Communication**: Send confirmation email after deletion
+
+## GDPR Compliance
+
+For GDPR "right to be forgotten":
+
+1. Provide self-service deletion
+2. Delete within 30 days of request
+3. Confirm deletion to user
+4. Document deletion in audit logs
+5. Remove from backups (per retention policy)
+
+## Related Endpoints
+
+- [Update User](/api/users/update) - Soft delete alternative
+- [Get User](/api/users/get) - Verify user exists
+- [List Teams](/api/teams/list) - Check team ownership

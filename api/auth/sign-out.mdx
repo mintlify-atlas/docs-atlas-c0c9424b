@@ -1,0 +1,122 @@
+---
+title: Sign Out
+description: Invalidate user sessions and refresh tokens
+---
+
+# Sign Out
+
+Sign out the current user by invalidating their refresh token and ending their session.
+
+## Endpoint
+
+```
+DELETE /api/v1/auth/sessions/current
+```
+
+## Authentication
+
+**Required:** Client API or higher with valid refresh token
+
+## Headers
+
+<ParamField header="X-Stack-Refresh-Token" type="string" required>
+  The refresh token to invalidate
+</ParamField>
+
+## Response
+
+Returns a success status with no body.
+
+## Example Request
+
+```bash
+curl -X DELETE https://api.stack-auth.com/api/v1/auth/sessions/current \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Publishable-Client-Key: your_publishable_key" \
+  -H "X-Stack-Access-Type: client" \
+  -H "X-Stack-Refresh-Token: rt_1234567890abcdef"
+```
+
+## Example Response
+
+```
+Status: 200 OK
+```
+
+## Error Responses
+
+### 401 Unauthorized
+
+**Refresh Token Not Found or Expired**
+
+```json
+{
+  "code": "REFRESH_TOKEN_NOT_FOUND_OR_EXPIRED",
+  "message": "The provided refresh token is invalid or has expired"
+}
+```
+
+**Missing Refresh Token**
+
+```json
+{
+  "code": "ACCESS_TOKEN_EXPIRED",
+  "message": "Access token has expired and refresh token is required"
+}
+```
+
+## Behavior
+
+### What Gets Invalidated
+
+- The specific refresh token provided in the request
+- The current session associated with that token
+
+### What Remains Valid
+
+- Other active sessions on different devices (if the user has multiple sessions)
+- Access tokens remain valid until their natural expiration (typically short-lived)
+
+<Info>
+To implement a "sign out everywhere" feature, you would need to call this endpoint for each active session or delete all refresh tokens for the user from the backend.
+</Info>
+
+## Post-Signout Cleanup
+
+After signing out:
+
+1. **Clear local storage**: Remove access token, refresh token, and any cached user data
+2. **Redirect**: Send user to login page or public homepage
+3. **Clear state**: Reset any application state tied to the user session
+
+## Example Implementation
+
+```javascript
+async function signOut() {
+  try {
+    await fetch('https://api.stack-auth.com/api/v1/auth/sessions/current', {
+      method: 'DELETE',
+      headers: {
+        'X-Stack-Project-Id': 'your_project_id',
+        'X-Stack-Publishable-Client-Key': 'your_publishable_key',
+        'X-Stack-Access-Type': 'client',
+        'X-Stack-Refresh-Token': localStorage.getItem('refresh_token')
+      }
+    });
+    
+    // Clear local storage
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('refresh_token');
+    
+    // Redirect to login
+    window.location.href = '/login';
+  } catch (error) {
+    console.error('Sign out failed:', error);
+  }
+}
+```
+
+## Related Endpoints
+
+- [Sign In](/api/auth/sign-in) - Authenticate users
+- [List Sessions](/api/users/get) - View all active sessions

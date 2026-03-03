@@ -1,0 +1,503 @@
+---
+title: Authentication
+description: Understand how Stack Auth handles user authentication with multiple methods, flows, and security features
+---
+
+Stack Auth provides a flexible authentication system that supports multiple authentication methods, anonymous users, and restricted access patterns. This guide explains the core authentication concepts and flows.
+
+## Authentication Methods
+
+Stack Auth supports multiple authentication methods that can be enabled independently:
+
+### Password Authentication
+
+Traditional email and password authentication. Users sign up with an email and password, which is securely hashed using industry-standard algorithms.
+
+```typescript
+// Password sign-in flow
+POST /api/v1/auth/password/sign-in
+{
+  "email": "user@example.com",
+  "password": "secure-password"
+}
+```
+
+**Key Features:**
+- Passwords are hashed before storage (never stored in plaintext)
+- Email verification can be required before sign-in
+- Password reset functionality with verification codes
+- One password per user account
+
+### OAuth / Social Login
+
+Supports third-party OAuth providers like Google, GitHub, Microsoft, and more.
+
+```typescript
+// OAuth authorization flow
+GET /api/v1/auth/oauth/authorize/{provider_id}
+```
+
+**Supported Providers:**
+- GitHub
+- Google
+- Microsoft
+- Facebook
+- Discord
+- GitLab
+- LinkedIn
+- Apple
+- X (Twitter)
+- Twitch
+- Spotify
+- Bitbucket
+
+**OAuth Account Management:**
+- Multiple OAuth accounts can be connected to a single user
+- OAuth accounts store provider-specific tokens for API access
+- Accounts can be used for sign-in or just connected without authentication
+
+### One-Time Password (OTP)
+
+Passwordless authentication using verification codes sent to the user's email.
+
+```typescript
+// Send OTP code
+POST /api/v1/auth/otp/send-sign-in-code
+{
+  "email": "user@example.com"
+}
+
+// Verify OTP and sign in
+POST /api/v1/auth/otp/sign-in
+{
+  "code": "123456"
+}
+```
+
+### Passkey / WebAuthn
+
+Modern biometric and hardware-based authentication using the WebAuthn standard.
+
+```typescript
+// Initiate passkey registration
+POST /api/v1/auth/passkey/initiate-passkey-registration
+
+// Complete registration
+POST /api/v1/auth/passkey/register
+```
+
+**Passkey Features:**
+- Supports biometric authentication (Face ID, Touch ID, fingerprint)
+- Hardware security keys (YubiKey, etc.)
+- Platform authenticators (Windows Hello, etc.)
+- Phishing-resistant authentication
+
+### Anonymous Authentication
+
+Create users without any credentials for guest experiences.
+
+```typescript
+POST /api/v1/auth/anonymous/sign-up
+```
+
+Anonymous users:
+- Have limited permissions by default
+- Are marked as restricted (see [Authorization](/concepts/authorization))
+- Can be upgraded to full accounts later
+
+## Authentication Flows
+
+### Sign-Up Flow
+
+<Steps>
+
+<Step title="User provides credentials">
+User submits email/password, OAuth provider selection, or other authentication method.
+</Step>
+
+<Step title="User creation">
+Stack Auth creates a `ProjectUser` record with:
+- Unique user ID
+- Display name (optional)
+- Metadata (client, server, and read-only)
+- Anonymous flag (for anonymous users)
+</Step>
+
+<Step title="Auth method creation">
+An `AuthMethod` record is created linking to the specific authentication type:
+- `PasswordAuthMethod` - stores password hash
+- `OAuthAuthMethod` - links to OAuth account
+- `OtpAuthMethod` - for OTP users
+- `PasskeyAuthMethod` - stores WebAuthn credentials
+</Step>
+
+<Step title="Contact channel creation">
+For email-based auth, a `ContactChannel` is created:
+- Stores the email address
+- Tracks verification status
+- Can be marked as primary
+- Used for authentication (`usedForAuth` flag)
+</Step>
+
+<Step title="Default permissions granted">
+Default project and team permissions are automatically assigned based on configuration (see `grantDefaultProjectPermissions` in `/apps/backend/src/lib/permissions.tsx:492`).
+</Step>
+
+<Step title="Tokens issued">
+Access token and refresh token are generated and returned to the client.
+</Step>
+
+</Steps>
+
+### Sign-In Flow
+
+<Steps>
+
+<Step title="Credential verification">
+User submits credentials which are verified against stored auth methods:
+- Password: compared using secure hashing
+- OAuth: validates with provider
+- OTP: checks verification code
+- Passkey: validates WebAuthn assertion
+</Step>
+
+<Step title="MFA check (if enabled)">
+If the user has `requiresTotpMfa` enabled, a TOTP code is required before proceeding.
+</Step>
+
+<Step title="User lookup">
+The system finds the `ProjectUser` associated with the authentication method.
+</Step>
+
+<Step title="Token generation">
+New access and refresh tokens are created for the authenticated session.
+</Step>
+
+</Steps>
+
+### OAuth Flow
+
+OAuth follows a standard authorization code flow with PKCE:
+
+<Steps>
+
+<Step title="Authorization request">
+Client initiates OAuth flow:
+```typescript
+GET /api/v1/auth/oauth/authorize/{provider_id}?redirect_uri=...
+```
+
+An `OAuthOuterInfo` record is created with:
+- Inner state (security token)
+- Redirect information
+- PKCE parameters
+</Step>
+
+<Step title="Provider redirect">
+User is redirected to the OAuth provider (Google, GitHub, etc.) to authorize access.
+</Step>
+
+<Step title="Callback handling">
+Provider redirects back to Stack Auth:
+```typescript
+GET /api/v1/auth/oauth/callback/{provider_id}?code=...&state=...
+```
+
+Stack Auth:
+- Validates the state parameter
+- Exchanges authorization code for access token
+- Retrieves user info from provider
+</Step>
+
+<Step title="Account linking">
+A `ProjectUserOAuthAccount` is created or updated:
+- Links provider account ID to user
+- Stores OAuth tokens for API access
+- Stores provider email for display
+</Step>
+
+<Step title="User creation or sign-in">
+If new user: creates account and auth method
+If existing user: signs them in
+</Step>
+
+</Steps>
+
+## Token Architecture
+
+Stack Auth uses a dual-token system for security and performance:
+
+### Access Tokens (JWT)
+
+Short-lived tokens (default: 10 minutes) that contain user information.
+
+**Payload Structure:**
+```typescript
+{
+  sub: string              // User ID
+  project_id: string       // Project identifier
+  branch_id: string        // Branch (usually "main")
+  refresh_token_id: string // Associated refresh token
+  iss: string              // Issuer URL
+  aud: string              // Audience (project ID with type suffix)
+  exp: number              // Expiration timestamp
+  iat: number              // Issued at timestamp
+  
+  // User info
+  role: "authenticated"
+  name: string | null
+  email: string | null
+  email_verified: boolean
+  selected_team_id: string | null
+  
+  // Access control
+  is_anonymous: boolean
+  is_restricted: boolean
+  restricted_reason: RestrictedReason | null
+  requires_totp_mfa: boolean
+}
+```
+
+**User Types and Audiences:**
+- Normal users: audience = `{project_id}`
+- Anonymous users: audience = `{project_id}:anon`
+- Restricted users: audience = `{project_id}:restricted`
+
+See token implementation at `/apps/backend/src/lib/tokens.tsx:302`.
+
+<Note>
+Access tokens are signed with RS256 using rotating JWK keys. Public keys are available at `/.well-known/jwks.json` for token verification.
+</Note>
+
+### Refresh Tokens
+
+Long-lived tokens (default: 1 year) stored in the database as `ProjectUserRefreshToken`.
+
+**Database Fields:**
+- `id` - Unique token ID
+- `refreshToken` - Random secure string
+- `expiresAt` - Expiration date (or null for no expiration)
+- `lastActiveAt` - Last time token was used
+- `lastActiveAtIpInfo` - Geolocation data for security
+- `isImpersonation` - Flag for admin impersonation
+
+**Token Refresh Process:**
+
+When an access token expires, the client uses the refresh token:
+
+```typescript
+POST /api/v1/auth/oauth/token
+{
+  "grant_type": "refresh_token",
+  "refresh_token": "..." 
+}
+```
+
+The server:
+1. Validates refresh token exists and hasn't expired
+2. Verifies associated user still exists
+3. Updates `lastActiveAt` timestamp on user and token
+4. Logs session activity event
+5. Generates new access token
+
+See implementation at `/apps/backend/src/lib/tokens.tsx:233`.
+
+<Warning>
+Refresh tokens are sensitive credentials. They should be stored securely (httpOnly cookies in browsers, secure storage in mobile apps) and never exposed in logs or error messages.
+</Warning>
+
+## Multi-Factor Authentication (MFA)
+
+Stack Auth supports TOTP-based MFA (Time-based One-Time Password):
+
+### Enabling MFA
+
+When MFA is enabled for a user:
+- `requiresTotpMfa` flag is set on `ProjectUser`
+- `totpSecret` is stored (encrypted)
+- Compatible with Google Authenticator, Authy, etc.
+
+### MFA Sign-In Flow
+
+When a user with MFA enabled attempts to sign in:
+
+1. User provides primary credentials (password, OAuth, etc.)
+2. Instead of returning tokens, API returns `MfaRequiredError`
+3. Client prompts for TOTP code
+4. User submits TOTP code to `/api/v1/auth/mfa/sign-in`
+5. If valid, tokens are issued
+
+See MFA handler at `/apps/backend/src/app/api/latest/auth/mfa/sign-in/route.tsx`.
+
+## User Restrictions
+
+Users can be in a restricted state, limiting their access:
+
+### Restriction Reasons
+
+```typescript
+type RestrictedReason = 
+  | { type: "anonymous" }  // Anonymous users
+  | { type: "admin", reason?: string }  // Admin-restricted
+  | { type: "signup-rule", reason?: string }  // Blocked by signup rules
+```
+
+### Restricted User Behavior
+
+- Marked with `is_restricted: true` in access token
+- Have separate JWT audience (e.g., `project:restricted`)
+- Subject to permission restrictions
+- Can be checked at authorization time
+
+**Database Fields:**
+```typescript
+{
+  restrictedByAdmin: boolean
+  restrictedByAdminReason: string | null  // Public reason
+  restrictedByAdminPrivateDetails: string | null  // Internal notes
+}
+```
+
+## Contact Channels
+
+Contact channels represent verified communication methods:
+
+**Contact Channel Types:**
+- `EMAIL` - Email addresses (only type currently supported)
+
+**Contact Channel Flags:**
+- `isPrimary` - The primary contact method (one per type per user)
+- `usedForAuth` - Can be used for authentication (unique per project)
+- `isVerified` - Has been verified by the user
+
+**Verification Flow:**
+1. User provides email
+2. Verification code sent via `VerificationCode` table
+3. User enters code
+4. `isVerified` flag set to true
+
+See contact channel logic at `/apps/backend/src/lib/contact-channel.tsx`.
+
+## Data Model
+
+### Key Database Tables
+
+**ProjectUser** - Core user table
+```prisma
+model ProjectUser {
+  tenancyId     String
+  projectUserId String  // Unique user ID
+  
+  displayName   String?
+  profileImageUrl String?
+  
+  // Metadata
+  serverMetadata         Json?
+  clientReadOnlyMetadata Json?
+  clientMetadata         Json?
+  
+  // Authentication flags
+  requiresTotpMfa Boolean
+  totpSecret      Bytes?
+  isAnonymous     Boolean
+  
+  // Restriction
+  restrictedByAdmin               Boolean
+  restrictedByAdminReason         String?
+  restrictedByAdminPrivateDetails String?
+  
+  // Timestamps
+  createdAt    DateTime
+  updatedAt    DateTime
+  lastActiveAt DateTime
+  
+  // Relations
+  authMethods      AuthMethod[]
+  contactChannels  ContactChannel[]
+  teamMembers      TeamMember[]
+  // ...
+}
+```
+
+**AuthMethod** - Polymorphic auth method
+```prisma
+model AuthMethod {
+  tenancyId     String
+  id            String
+  projectUserId String
+  
+  // Exactly one must be set:
+  passwordAuthMethod PasswordAuthMethod?
+  otpAuthMethod      OtpAuthMethod?
+  passkeyAuthMethod  PasskeyAuthMethod?
+  oauthAuthMethod    OAuthAuthMethod?
+}
+```
+
+**ProjectUserOAuthAccount** - OAuth connections
+```prisma
+model ProjectUserOAuthAccount {
+  id                    String
+  tenancyId             String
+  projectUserId         String?
+  configOAuthProviderId String
+  providerAccountId     String  // Provider's user ID
+  
+  email                String?  // From provider
+  
+  // Tokens
+  oauthTokens      OAuthToken[]  // Refresh tokens
+  oauthAccessToken OAuthAccessToken[]  // Access tokens
+  
+  // Flags
+  allowSignIn            Boolean  // Can be used for authentication
+  allowConnectedAccounts Boolean  // Can be connected
+}
+```
+
+**ProjectUserRefreshToken** - Session tokens
+```prisma
+model ProjectUserRefreshToken {
+  id               String
+  tenancyId        String
+  projectUserId    String
+  refreshToken     String @unique
+  
+  expiresAt        DateTime?
+  lastActiveAt     DateTime
+  lastActiveAtIpInfo Json?  // Geolocation data
+  isImpersonation  Boolean
+}
+```
+
+See full schema at `/apps/backend/prisma/schema.prisma`.
+
+## Security Considerations
+
+### Password Security
+
+- Passwords are hashed using secure algorithms before storage
+- Timing-safe comparison prevents timing attacks
+- Password reset uses time-limited verification codes
+
+### Token Security
+
+- Access tokens are short-lived (10 minutes)
+- Refresh tokens are long random strings stored securely
+- JWTs are signed with RS256 for verification
+- Token audience varies by user type for additional security
+
+### Rate Limiting
+
+Verification codes and authentication attempts should be rate-limited:
+- Maximum attempt count tracked in `VerificationCode.attemptCount`
+- Codes expire after configured time period
+
+### Session Tracking
+
+All session activity is logged:
+- IP address and geolocation stored
+- Session replay chunks for debugging
+- Event system tracks authentication events
+
+See event logging at `/apps/backend/src/lib/events.tsx`.

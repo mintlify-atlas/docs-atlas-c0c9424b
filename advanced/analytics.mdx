@@ -1,0 +1,277 @@
+---
+title: Analytics & Session Replay
+description: Track user behavior and debug issues with built-in analytics and session replay
+---
+
+## Overview
+
+Stack Auth includes built-in analytics powered by ClickHouse and session replay capabilities. Track user events, page views, and replay user sessions for debugging.
+
+## Enabling Analytics
+
+Analytics must be enabled in your project configuration:
+
+```typescript
+config: {
+  apps: {
+    installed: {
+      analytics: {
+        enabled: true,
+      },
+    },
+  },
+}
+```
+
+## Configuration
+
+Configure analytics using environment variables:
+
+```bash
+# ClickHouse connection
+STACK_CLICKHOUSE_URL=http://localhost:8133
+STACK_CLICKHOUSE_DATABASE=default
+
+# ClickHouse authentication
+STACK_CLICKHOUSE_ADMIN_USER=stackframe
+STACK_CLICKHOUSE_ADMIN_PASSWORD=your_admin_password
+STACK_CLICKHOUSE_EXTERNAL_PASSWORD=your_external_password
+
+# PostHog integration (optional)
+NEXT_PUBLIC_POSTHOG_KEY=phc_your_posthog_key
+```
+
+## Event Tracking
+
+### Auto-Captured Events
+
+Stack Auth automatically captures:
+
+- `$page-view` - Page navigation events
+- `$click` - Click interactions
+
+### Sending Events
+
+Events are batched and sent to ClickHouse:
+
+```typescript
+import { stackApp } from '@/stack';
+
+const analytics = stackApp.analytics;
+
+// Track custom event
+await analytics.track({
+  event_type: '$page-view',
+  event_at_ms: Date.now(),
+  data: {
+    path: '/dashboard',
+    referrer: document.referrer,
+  },
+});
+
+// Send event batch (up to 500 events)
+await analytics.sendBatch({
+  session_replay_segment_id: sessionId,
+  batch_id: batchId,
+  sent_at_ms: Date.now(),
+  events: [
+    {
+      event_type: '$page-view',
+      event_at_ms: Date.now(),
+      data: { /* ... */ },
+    },
+  ],
+});
+```
+
+## Session Replay
+
+### How It Works
+
+Session replay captures user interactions and page changes, allowing you to replay sessions for debugging.
+
+**Session Parameters:**
+- Idle timeout: 3 minutes
+- Maximum duration: 12 hours
+
+### Finding Sessions
+
+```typescript
+import { findRecentSessionReplay } from '@/lib/session-replays';
+
+const session = await findRecentSessionReplay(prisma, {
+  tenancyId,
+  refreshTokenId,
+});
+
+if (session) {
+  console.log('Session ID:', session.id);
+  console.log('Started at:', session.startedAt);
+  console.log('Last event:', session.lastEventAt);
+}
+```
+
+### Viewing Replays
+
+Access session replays in the Stack Auth dashboard:
+
+```
+http://localhost:8101/projects/[projectId]/analytics/replays
+```
+
+## Analytics Queries
+
+### Running Queries
+
+Query analytics data using ClickHouse SQL:
+
+```typescript
+import { getClickhouseExternalClient } from '@/lib/clickhouse';
+
+const client = getClickhouseExternalClient();
+
+const result = await client.query({
+  query: `
+    SELECT 
+      event_type,
+      COUNT(*) as count,
+      toDate(event_at) as date
+    FROM analytics_internal.events
+    WHERE project_id = {project_id:String}
+      AND event_at >= now() - INTERVAL 7 DAY
+    GROUP BY event_type, date
+    ORDER BY date DESC, count DESC
+  `,
+  query_params: { project_id: projectId },
+  format: 'JSON',
+});
+
+const data = await result.json();
+```
+
+### Query Timing
+
+Track query performance:
+
+```typescript
+import { getQueryTimingStats } from '@/lib/clickhouse';
+
+const stats = await getQueryTimingStats(client, queryId);
+
+console.log('CPU time:', stats.cpu_time_ms, 'ms');
+console.log('Wall clock time:', stats.wall_clock_time_ms, 'ms');
+```
+
+## Event Schema
+
+Events are stored with the following structure:
+
+```typescript
+{
+  event_type: string,
+  event_at: Date,
+  data: any,
+  project_id: string,
+  branch_id: string,
+  user_id: string,
+  team_id: string | null,
+  refresh_token_id: string,
+  session_replay_id: string | null,
+  session_replay_segment_id: string,
+}
+```
+
+## PostHog Integration
+
+Stack Auth integrates with PostHog for additional analytics:
+
+```typescript
+import withPostHog from '@/analytics';
+
+await withPostHog(async (posthog) => {
+  posthog.capture({
+    distinctId: userId,
+    event: 'user_signed_up',
+    properties: {
+      method: 'oauth',
+      provider: 'google',
+    },
+  });
+});
+```
+
+## Dashboard Analytics
+
+View analytics in the Stack Auth dashboard:
+
+### Analytics Overview
+```
+http://localhost:8101/projects/[projectId]/analytics
+```
+
+### Custom Queries
+```
+http://localhost:8101/projects/[projectId]/analytics/queries
+```
+
+### Session Replays
+```
+http://localhost:8101/projects/[projectId]/analytics/replays
+```
+
+## Best Practices
+
+- **Batch events** when possible (up to 500 per batch)
+- **Include relevant context** in event data
+- **Monitor query performance** to optimize slow queries
+- **Set retention policies** for analytics data
+- **Use session replay** for debugging, not monitoring
+- **Anonymize sensitive data** before sending events
+
+## Performance Considerations
+
+### Async Inserts
+
+Analytics events use ClickHouse async inserts for better performance:
+
+```typescript
+await clickhouseClient.insert({
+  table: 'analytics_internal.events',
+  values: rows,
+  format: 'JSONEachRow',
+  clickhouse_settings: {
+    date_time_input_format: 'best_effort',
+    async_insert: 1,
+  },
+});
+```
+
+### Query Optimization
+
+- Use date range filters to limit data scanned
+- Create materialized views for common queries
+- Index frequently queried fields
+- Use sampling for large datasets
+
+## Troubleshooting
+
+### Events Not Appearing
+
+1. Verify analytics is enabled in project config
+2. Check ClickHouse connection: `STACK_CLICKHOUSE_URL`
+3. Ensure user has a valid refresh token
+4. Check for JavaScript errors in browser console
+
+### Session Replay Not Working
+
+1. Confirm session replay is enabled
+2. Check that events are being sent (network tab)
+3. Verify session hasn't timed out (3 minutes idle)
+4. Ensure session hasn't exceeded max duration (12 hours)
+
+### Slow Queries
+
+1. Add date range filters to reduce data scanned
+2. Check query execution plan in ClickHouse
+3. Monitor query timing stats
+4. Consider creating materialized views for heavy queries

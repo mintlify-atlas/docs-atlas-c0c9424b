@@ -1,0 +1,145 @@
+---
+title: "SignIn"
+description: "A pre-built sign-in component with support for OAuth, email/password, magic links, and passkeys"
+---
+
+## Overview
+
+The `SignIn` component provides a complete authentication interface for users to sign into your application. It automatically adapts to your project's enabled authentication methods and includes support for OAuth providers, email/password credentials, magic links, and passkeys.
+
+## Usage
+
+```tsx
+import { SignIn } from '@stackframe/stack';
+
+export default function SignInPage() {
+  return <SignIn />;
+}
+```
+
+### Full Page Mode
+
+Use `fullPage` to render the component with proper centering and padding:
+
+```tsx
+<SignIn fullPage />
+```
+
+### Automatic Redirect
+
+Automatically redirect users after successful sign-in:
+
+```tsx
+<SignIn automaticRedirect />
+```
+
+## Props
+
+<ParamField path="fullPage" type="boolean" default="false">
+  Renders the component in full-page mode with proper centering and padding. Useful for standalone sign-in pages.
+</ParamField>
+
+<ParamField path="automaticRedirect" type="boolean" default="false">
+  Automatically redirects the user to the configured redirect URL after successful sign-in.
+</ParamField>
+
+<ParamField path="extraInfo" type="React.ReactNode">
+  Additional content to display below the sign-in form, such as terms of service or privacy policy links.
+</ParamField>
+
+<ParamField path="firstTab" type="'magic-link' | 'password'">
+  Sets the default active tab when both credential and magic link authentication are enabled. Defaults to `'magic-link'`.
+</ParamField>
+
+<ParamField path="mockProject" type="object">
+  Mock project configuration for testing or demo purposes. Used to simulate different authentication method configurations.
+</ParamField>
+
+## Examples
+
+### Basic Sign-In Page
+
+```tsx
+import { SignIn } from '@stackframe/stack';
+
+export default function SignInPage() {
+  return (
+    <div className="flex min-h-screen items-center justify-center">
+      <SignIn fullPage />
+    </div>
+  );
+}
+```
+
+### With Automatic Redirect
+
+```tsx
+import { SignIn } from '@stackframe/stack';
+
+export default function SignInPage() {
+  return <SignIn fullPage automaticRedirect />;
+}
+```
+
+### With Extra Information
+
+```tsx
+import { SignIn } from '@stackframe/stack';
+
+export default function SignInPage() {
+  return (
+    <SignIn 
+      fullPage 
+      extraInfo={
+        <p>
+          By signing in, you agree to our{' '}
+          <a href="https://stack-auth.com/terms">Terms of Service</a> and{' '}
+          <a href="https://stack-auth.com/privacy">Privacy Policy</a>
+        </p>
+      }
+    />
+  );
+}
+```
+
+### Password-First Tab
+
+```tsx
+import { SignIn } from '@stackframe/stack';
+
+export default function SignInPage() {
+  return <SignIn fullPage firstTab="password" />;
+}
+```
+
+## Features
+
+### Multi-Method Authentication
+
+The SignIn component automatically displays the authentication methods enabled in your project configuration:
+
+- **OAuth Providers**: Google, GitHub, Facebook, etc.
+- **Passkeys**: WebAuthn/FIDO2 authentication (sign-in only)
+- **Email/Password**: Traditional credential-based authentication
+- **Magic Links**: Passwordless email authentication
+
+### Responsive Design
+
+The component is fully responsive and adapts to different screen sizes, with a maximum width of 380px for optimal readability.
+
+### Smart Redirects
+
+When a user is already signed in, the component displays a message instead of the sign-in form. Use `automaticRedirect` to redirect authenticated users automatically.
+
+### Conditional Rendering
+
+The component intelligently shows/hides UI elements based on:
+- Available authentication methods
+- Project configuration (sign-up enabled/disabled)
+- Current authentication state
+
+## Related Components
+
+- [SignUp](/components/sign-up) - User registration component
+- [UserButton](/components/user-button) - User menu dropdown
+- [AccountSettings](/components/account-settings) - Account management interface

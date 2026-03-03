@@ -1,0 +1,581 @@
+---
+title: Authorization
+description: Learn how Stack Auth implements role-based access control with permissions at project and team levels
+---
+
+Stack Auth provides a flexible Role-Based Access Control (RBAC) system with permissions that can be scoped to either the entire project or individual teams. This guide explains how authorization works.
+
+## Permission Model
+
+Stack Auth uses a hierarchical permission system where permissions can contain other permissions, enabling flexible access control patterns.
+
+### Permission Scopes
+
+Permissions exist at two distinct scopes:
+
+**Project Scope** - Global permissions applying across the entire application
+- Granted to individual users
+- Stored in `ProjectUserDirectPermission` table
+- Checked via `project_id` in access token
+
+**Team Scope** - Permissions specific to team membership
+- Granted to users within a specific team
+- Stored in `TeamMemberDirectPermission` table  
+- Checked via both `project_id` and `team_id`
+
+<Note>
+A permission's scope is defined in the project configuration and cannot be changed. You cannot grant a project-scoped permission as a team permission or vice versa.
+</Note>
+
+## Permission System
+
+### Permission Definition
+
+Permissions are defined in the project configuration:
+
+```typescript
+{
+  "rbac": {
+    "permissions": {
+      "read:analytics": {
+        "scope": "project",
+        "description": "View analytics dashboards",
+        "containedPermissionIds": {}
+      },
+      "admin": {
+        "scope": "project",
+        "description": "Full administrative access",
+        "containedPermissionIds": {
+          "read:analytics": true,
+          "manage:users": true
+        }
+      }
+    }
+  }
+}
+```
+
+**Permission Fields:**
+- `id` - Unique identifier (e.g., `"read:analytics"`)
+- `scope` - Either `"project"` or `"team"`
+- `description` - Human-readable explanation
+- `containedPermissionIds` - Map of permissions this includes
+
+See permission config at `/apps/backend/src/lib/permissions.tsx:162`.
+
+### Hierarchical Permissions
+
+Permissions can contain other permissions, creating a hierarchy:
+
+```typescript
+// User has "admin" permission
+// "admin" contains "read:analytics" and "manage:users"
+// User effectively has all three permissions
+```
+
+When checking permissions with `recursive: true`, the system:
+1. Finds all directly granted permissions
+2. Expands contained permissions recursively
+3. Returns the full set of effective permissions
+
+See implementation at `/apps/backend/src/lib/permissions.tsx:28`.
+
+### System Permissions
+
+Stack Auth includes built-in team permissions that cannot be modified:
+
+```typescript
+const teamSystemPermissionMap = {
+  "$update_team": "Update the team information",
+  "$delete_team": "Delete the team",
+  "$read_members": "Read and list the other members of the team",
+  "$remove_members": "Remove other members from the team",
+  "$invite_members": "Invite other users to the team",
+  "$manage_api_keys": "Create and manage API keys for the team"
+}
+```
+
+These permissions:
+- Always exist for all projects
+- Have IDs prefixed with `$`
+- Are automatically included in team permission checks
+- Cannot be deleted or modified
+
+## Granting Permissions
+
+### Project Permissions
+
+Grant a project-level permission to a user:
+
+```typescript
+// API endpoint
+POST /api/v1/project-permissions
+{
+  "user_id": "user_abc123",
+  "permission_id": "read:analytics"
+}
+```
+
+**Backend implementation:**
+```typescript
+await grantProjectPermission(tx, {
+  tenancy,
+  userId: "user_abc123",
+  permissionId: "read:analytics"
+});
+```
+
+This creates a `ProjectUserDirectPermission` record linking the user to the permission.
+
+See implementation at `/apps/backend/src/lib/permissions.tsx:431`.
+
+### Team Permissions
+
+Grant a team-level permission to a user within a specific team:
+
+```typescript
+// API endpoint
+POST /api/v1/team-permissions
+{
+  "user_id": "user_abc123",
+  "team_id": "team_xyz789",
+  "permission_id": "$update_team"
+}
+```
+
+**Backend implementation:**
+```typescript
+await grantTeamPermission(tx, {
+  tenancy,
+  teamId: "team_xyz789",
+  userId: "user_abc123",
+  permissionId: "$update_team"
+});
+```
+
+This creates a `TeamMemberDirectPermission` record.
+
+See implementation at `/apps/backend/src/lib/permissions.tsx:97`.
+
+## Checking Permissions
+
+### Listing User Permissions
+
+Retrieve all permissions for a user (with optional recursive expansion):
+
+```typescript
+// List project permissions
+const projectPerms = await listPermissions(tx, {
+  tenancy,
+  userId: "user_abc123",
+  scope: "project",
+  recursive: true  // Expand contained permissions
+});
+
+// List team permissions
+const teamPerms = await listPermissions(tx, {
+  tenancy,
+  userId: "user_abc123",
+  teamId: "team_xyz789",
+  scope: "team",
+  recursive: true
+});
+```
+
+With `recursive: true`, contained permissions are expanded:
+- User directly has `["admin"]`
+- `admin` contains `["read:analytics", "manage:users"]`
+- Result includes `["admin", "read:analytics", "manage:users"]`
+
+See implementation at `/apps/backend/src/lib/permissions.tsx:28`.
+
+### Validating Permissions
+
+Before performing protected operations, check if a user has the required permission:
+
+```typescript
+// Check team permission (used in team update endpoint)
+await ensureUserTeamPermissionExists(tx, {
+  tenancy,
+  teamId: "team_xyz789",
+  userId: "user_abc123",
+  permissionId: "$update_team",
+  errorType: 'required',
+  recursive: true  // Check contained permissions too
+});
+
+// If user lacks permission, throws error
+// Otherwise, continues execution
+```
+
+See usage at `/apps/backend/src/app/api/latest/teams/crud.tsx:144`.
+
+## Default Permissions
+
+Stack Auth automatically grants default permissions at key lifecycle events:
+
+### Sign-Up Permissions
+
+When a user signs up, they receive default project permissions:
+
+```typescript
+{
+  "rbac": {
+    "defaultPermissions": {
+      "signUp": {
+        "basic:access": true,
+        "read:profile": true
+      }
+    }
+  }
+}
+```
+
+**Implementation:**
+```typescript
+await grantDefaultProjectPermissions(tx, {
+  tenancy,
+  userId: newUser.id
+});
+```
+
+See implementation at `/apps/backend/src/lib/permissions.tsx:492`.
+
+### Team Creation Permissions
+
+When a user creates a team, they receive team creator permissions:
+
+```typescript
+{
+  "rbac": {
+    "defaultPermissions": {
+      "teamCreator": {
+        "$update_team": true,
+        "$delete_team": true,
+        "$invite_members": true,
+        "$remove_members": true
+      }
+    }
+  }
+}
+```
+
+### Team Member Permissions
+
+When a user joins a team (via invitation), they receive member permissions:
+
+```typescript
+{
+  "rbac": {
+    "defaultPermissions": {
+      "teamMember": {
+        "$read_members": true
+      }
+    }
+  }
+}
+```
+
+**Implementation:**
+```typescript
+await grantDefaultTeamPermissions(tx, {
+  tenancy,
+  userId: user.id,
+  teamId: team.id,
+  type: "creator"  // or "member"
+});
+```
+
+See implementation at `/apps/backend/src/lib/permissions.tsx:518`.
+
+## Managing Permission Definitions
+
+### Creating Permissions
+
+Add a new permission to the project configuration:
+
+```typescript
+POST /api/v1/project-permission-definitions
+{
+  "id": "manage:billing",
+  "description": "Manage billing and subscriptions",
+  "contained_permission_ids": ["view:invoices"]
+}
+```
+
+This:
+1. Validates the permission ID is unique
+2. Validates contained permissions exist
+3. Updates the environment config override
+4. Makes the permission available for granting
+
+See implementation at `/apps/backend/src/lib/permissions.tsx:196`.
+
+<Warning>
+Permission IDs cannot be changed after creation. To rename a permission, you must delete the old one and create a new one (which will require re-granting to users).
+</Warning>
+
+### Updating Permissions
+
+Modify an existing permission's properties:
+
+```typescript
+PATCH /api/v1/project-permission-definitions/{permission_id}
+{
+  "description": "Updated description",
+  "contained_permission_ids": ["view:invoices", "edit:payment-methods"]
+}
+```
+
+When updating:
+- If `id` changes, all existing grants are updated atomically
+- Contained permissions are replaced (not merged)
+- Other permissions that contain this one are updated
+
+See implementation at `/apps/backend/src/lib/permissions.tsx:246`.
+
+### Deleting Permissions
+
+Remove a permission definition:
+
+```typescript
+DELETE /api/v1/project-permission-definitions/{permission_id}
+```
+
+This:
+1. Removes the permission from config
+2. Removes it from all parent permissions' containedPermissionIds
+3. Deletes all direct grants to users
+4. Cannot be undone
+
+See implementation at `/apps/backend/src/lib/permissions.tsx:377`.
+
+## Access Control in Practice
+
+### Client vs Server Auth
+
+Authorization checks vary based on the authentication type:
+
+**Client Auth** (user's own session):
+- Can only access their own resources
+- Subject to team membership checks
+- Permission checks are enforced
+- Example: User updating their own team
+
+**Server/Admin Auth** (publishable/secret keys):
+- Can access any user's resources
+- Bypasses most permission checks
+- Used for admin operations and server-side logic
+- Example: Admin panel managing users
+
+### Team Membership Enforcement
+
+Before allowing team operations with client auth, verify membership:
+
+```typescript
+if (auth.type === 'client') {
+  await ensureTeamMembershipExists(prisma, {
+    tenancyId: auth.tenancy.id,
+    teamId: params.team_id,
+    userId: auth.user?.id ?? throwErr(new KnownErrors.UserAuthenticationRequired)
+  });
+}
+```
+
+See usage at `/apps/backend/src/app/api/latest/teams/crud.tsx:114`.
+
+### Permission-Based Endpoints
+
+Many endpoints check specific permissions before proceeding:
+
+```typescript
+// Team update endpoint
+if (auth.type === 'client') {
+  await ensureUserTeamPermissionExists(tx, {
+    tenancy: auth.tenancy,
+    teamId: params.team_id,
+    userId: auth.user?.id,
+    permissionId: "$update_team",
+    errorType: 'required',
+    recursive: true
+  });
+}
+
+const updatedTeam = await tx.team.update({
+  where: { tenancyId_teamId: { ... } },
+  data: { displayName: data.display_name }
+});
+```
+
+See full example at `/apps/backend/src/app/api/latest/teams/crud.tsx:136`.
+
+## Data Model
+
+### Permission Tables
+
+**ProjectUserDirectPermission** - Project-level grants
+```prisma
+model ProjectUserDirectPermission {
+  id            String @id
+  tenancyId     String
+  projectUserId String
+  permissionId  String  // e.g., "read:analytics"
+  
+  createdAt DateTime
+  updatedAt DateTime
+  
+  projectUser ProjectUser @relation(...)
+  
+  @@unique([tenancyId, projectUserId, permissionId])
+}
+```
+
+**TeamMemberDirectPermission** - Team-level grants
+```prisma
+model TeamMemberDirectPermission {
+  id            String @id
+  tenancyId     String
+  projectUserId String
+  teamId        String
+  permissionId  String  // e.g., "$update_team"
+  
+  createdAt DateTime
+  updatedAt DateTime
+  
+  teamMember TeamMember @relation(...)
+  
+  @@unique([tenancyId, projectUserId, teamId, permissionId])
+}
+```
+
+### Configuration Storage
+
+Permission definitions are stored in the project configuration:
+
+```typescript
+// Stored in EnvironmentConfigOverride table
+{
+  "rbac": {
+    "permissions": {
+      "permission-id": {
+        "scope": "project" | "team",
+        "description": "...",
+        "containedPermissionIds": {
+          "other-permission-id": true
+        }
+      }
+    },
+    "defaultPermissions": {
+      "signUp": { "permission-id": true },
+      "teamCreator": { "permission-id": true },
+      "teamMember": { "permission-id": true }
+    }
+  }
+}
+```
+
+See schema at `/apps/backend/prisma/schema.prisma:85`.
+
+## Best Practices
+
+### Permission Naming
+
+**Recommended patterns:**
+- Action-based: `create:resource`, `read:resource`, `update:resource`, `delete:resource`
+- Feature-based: `analytics:view`, `billing:manage`
+- Role-like: `admin`, `moderator`, `member`
+
+**System permissions:**
+- Prefix with `$` to indicate built-in: `$update_team`
+- Use descriptive names: `$invite_members` not `$invite`
+
+### Hierarchical Design
+
+Create logical permission hierarchies:
+
+```typescript
+{
+  "permissions": {
+    // Base permissions
+    "posts:read": { "scope": "project", "containedPermissionIds": {} },
+    "posts:create": { "scope": "project", "containedPermissionIds": {} },
+    "posts:edit": { "scope": "project", "containedPermissionIds": {} },
+    "posts:delete": { "scope": "project", "containedPermissionIds": {} },
+    
+    // Aggregate permissions
+    "posts:manage": {
+      "scope": "project",
+      "containedPermissionIds": {
+        "posts:read": true,
+        "posts:create": true,
+        "posts:edit": true,
+        "posts:delete": true
+      }
+    },
+    
+    // Role-like permissions
+    "moderator": {
+      "scope": "project",
+      "containedPermissionIds": {
+        "posts:manage": true,
+        "users:moderate": true
+      }
+    }
+  }
+}
+```
+
+### Granular vs Broad
+
+Balance granularity with maintainability:
+
+- **Too granular:** `users:read`, `users:read:email`, `users:read:name`
+- **Too broad:** `admin` (without subpermissions)
+- **Balanced:** `users:read`, `users:manage` where `users:manage` contains `users:read`
+
+### Default Permissions
+
+Carefully consider default permissions:
+
+```typescript
+{
+  "defaultPermissions": {
+    "signUp": {
+      // Minimal access for new users
+      "app:basic-access": true
+    },
+    "teamCreator": {
+      // Full control for team creators
+      "$update_team": true,
+      "$delete_team": true,
+      "$invite_members": true,
+      "$remove_members": true,
+      "$manage_api_keys": true
+    },
+    "teamMember": {
+      // Limited access for team members
+      "$read_members": true
+    }
+  }
+}
+```
+
+### Checking Permissions
+
+Always use `recursive: true` when checking if a user can perform an action:
+
+```typescript
+// Good - checks contained permissions
+await ensureUserTeamPermissionExists(tx, {
+  permissionId: "$update_team",
+  recursive: true
+});
+
+// Bad - misses contained permissions
+await ensureUserTeamPermissionExists(tx, {
+  permissionId: "$update_team",
+  recursive: false
+});
+```
+
+Use `recursive: false` only when listing permissions for display purposes.

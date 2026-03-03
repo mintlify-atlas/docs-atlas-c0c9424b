@@ -1,0 +1,253 @@
+---
+title: Multi-Factor Authentication
+description: Add an extra layer of security with TOTP-based MFA
+---
+
+# Multi-Factor Authentication (MFA)
+
+Add an extra layer of security by requiring users to provide a time-based one-time password (TOTP) in addition to their primary authentication method.
+
+## MFA Flow
+
+1. User signs in with primary method (password/OAuth/OTP)
+2. If MFA is required, receive an `MFA_REQUIRED` error with nonce
+3. User provides TOTP code from authenticator app
+4. Submit code with nonce to complete sign-in
+5. Receive access and refresh tokens
+
+## MFA Sign-In
+
+```
+POST /api/v1/auth/mfa/sign-in
+```
+
+Complete authentication by verifying the TOTP code when MFA is required.
+
+### Authentication
+
+**Required:** Client API or higher
+
+### Request Body
+
+<ParamField body="code" type="string" required>
+  6-digit TOTP code from authenticator app
+</ParamField>
+
+<ParamField body="nonce" type="string" required>
+  Nonce received in the MFA_REQUIRED error response
+</ParamField>
+
+### Response
+
+<ResponseField name="access_token" type="string">
+  JWT access token for authenticating subsequent requests
+</ResponseField>
+
+<ResponseField name="refresh_token" type="string">
+  Token used to obtain new access tokens when they expire
+</ResponseField>
+
+<ResponseField name="user_id" type="string">
+  Unique identifier for the authenticated user
+</ResponseField>
+
+### Example Request
+
+```bash
+curl -X POST https://api.stack-auth.com/api/v1/auth/mfa/sign-in \
+  -H "Content-Type: application/json" \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Publishable-Client-Key: your_publishable_key" \
+  -H "X-Stack-Access-Type: client" \
+  -d '{
+    "code": "123456",
+    "nonce": "mfa_nonce_from_previous_step"
+  }'
+```
+
+### Example Response
+
+```json
+{
+  "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "refresh_token": "rt_xyz789abc123",
+  "user_id": "880e8400-e29b-41d4-a716-446655440000"
+}
+```
+
+## MFA Required Error
+
+When a user with MFA enabled attempts to sign in, the initial authentication returns:
+
+```json
+{
+  "code": "MFA_REQUIRED",
+  "message": "Multi-factor authentication is required",
+  "data": {
+    "nonce": "mfa_u3h6gn4w24pqc8ya679inrhjwh1rybth6a7thurqhnpf2"
+  }
+}
+```
+
+Store this nonce and prompt the user for their TOTP code.
+
+## Error Responses
+
+### Invalid Code
+
+```json
+{
+  "code": "INVALID_MFA_CODE",
+  "message": "The MFA code is invalid or has expired"
+}
+```
+
+### Invalid Nonce
+
+```json
+{
+  "code": "INVALID_MFA_NONCE",
+  "message": "The MFA nonce is invalid or has expired"
+}
+```
+
+### MFA Not Required
+
+```json
+{
+  "code": "MFA_NOT_REQUIRED",
+  "message": "Multi-factor authentication is not enabled for this user"
+}
+```
+
+## Setting Up MFA for Users
+
+Users can enable MFA through:
+
+### 1. SDK Methods (Recommended)
+
+Use Stack Auth client SDK:
+
+```javascript
+const user = stackAuth.useUser();
+
+// Enable MFA
+await user.enableMfa();
+
+// Disable MFA
+await user.disableMfa();
+```
+
+### 2. Update User API
+
+Set `requires_totp_mfa` field:
+
+```bash
+PATCH /api/v1/users/{user_id}
+```
+
+```json
+{
+  "requires_totp_mfa": true
+}
+```
+
+## MFA Setup Flow
+
+1. **Generate Secret**: Create TOTP secret and QR code
+2. **Display QR**: Show QR code for user to scan with authenticator app
+3. **Verify Setup**: User enters code to confirm setup
+4. **Enable MFA**: Save `requires_totp_mfa: true` to user
+5. **Backup Codes**: Provide recovery codes (optional)
+
+## Supported Authenticator Apps
+
+- Google Authenticator
+- Authy
+- Microsoft Authenticator
+- 1Password
+- Any TOTP-compatible app
+
+## TOTP Configuration
+
+- **Algorithm**: SHA-1
+- **Digits**: 6
+- **Period**: 30 seconds
+- **Compatible**: RFC 6238 standard
+
+## Recovery Options
+
+Implement recovery mechanisms:
+
+- **Backup Codes**: One-time use codes (implement in your app)
+- **Admin Override**: Server API to disable MFA for support cases
+- **Email Recovery**: Alternative verification method
+
+## Checking MFA Status
+
+Check if a user has MFA enabled:
+
+```bash
+GET /api/v1/users/{user_id}
+```
+
+Response includes:
+
+```json
+{
+  "requires_totp_mfa": true,
+  ...
+}
+```
+
+## Security Best Practices
+
+- **Enforce for Admins**: Require MFA for privileged accounts
+- **Time Window**: TOTP codes are valid for 30-second windows
+- **Rate Limiting**: Limit failed MFA attempts
+- **Recovery Codes**: Generate and securely store backup codes
+- **User Education**: Guide users through setup process
+
+## Full Authentication Example
+
+```javascript
+async function signIn(email, password) {
+  try {
+    // Step 1: Initial sign-in
+    const response = await fetch('/api/v1/auth/password/sign-in', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password })
+    });
+    
+    const data = await response.json();
+    
+    if (data.code === 'MFA_REQUIRED') {
+      // Step 2: Prompt for MFA code
+      const totpCode = await promptUserForMfaCode();
+      
+      // Step 3: Complete MFA
+      const mfaResponse = await fetch('/api/v1/auth/mfa/sign-in', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code: totpCode,
+          nonce: data.data.nonce
+        })
+      });
+      
+      return await mfaResponse.json();
+    }
+    
+    return data;
+  } catch (error) {
+    console.error('Sign in failed:', error);
+  }
+}
+```
+
+## Related Endpoints
+
+- [Sign In](/api/auth/sign-in) - Primary authentication
+- [Update User](/api/users/update) - Enable/disable MFA
+- [Get User](/api/users/get) - Check MFA status

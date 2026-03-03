@@ -1,0 +1,393 @@
+---
+title: Self-Hosting Guide
+description: Deploy and manage your own Stack Auth instance using Docker
+---
+
+## Overview
+
+Stack Auth can be self-hosted using Docker. This guide covers building, configuring, and running Stack Auth on your own infrastructure.
+
+## Prerequisites
+
+- Docker 20.10 or higher
+- Docker Compose (for dependencies)
+- PostgreSQL 14+ with required extensions
+- 2GB+ RAM recommended
+- Node.js 22.21.1 (for building)
+
+## Quick Start
+
+### Build Docker Image
+
+```bash
+docker build --progress=plain -f docker/server/Dockerfile -t stack-auth .
+```
+
+### Run with Docker
+
+```bash
+docker run \
+  --env-file docker/server/.env.example \
+  -p 8101:8101 \
+  -p 8102:8102 \
+  -t stack-auth
+```
+
+The server will start:
+- **Dashboard**: http://localhost:8101
+- **API**: http://localhost:8102
+
+## Environment Configuration
+
+Create a `.env` file based on `.env.example`:
+
+```bash
+# Required: Change this value for security!
+STACK_SERVER_SECRET=your-random-secret-here
+
+# Database connection
+STACK_DATABASE_CONNECTION_STRING=postgres://user:password@host:5432/stackframe
+
+# API URLs
+NEXT_PUBLIC_STACK_API_URL=http://localhost:8102
+NEXT_PUBLIC_STACK_DASHBOARD_URL=http://localhost:8101
+
+# Internal project configuration
+STACK_SEED_INTERNAL_PROJECT_ALLOW_LOCALHOST=true
+STACK_SEED_INTERNAL_PROJECT_SIGN_UP_ENABLED=true
+
+# Migration control
+STACK_RUN_MIGRATIONS=true
+STACK_RUN_SEED_SCRIPT=true
+
+# ClickHouse (analytics)
+STACK_CLICKHOUSE_URL=http://clickhouse:8123
+STACK_CLICKHOUSE_ADMIN_PASSWORD=your-clickhouse-password
+STACK_CLICKHOUSE_EXTERNAL_PASSWORD=your-external-password
+
+# Webhooks (optional)
+STACK_SVIX_API_KEY=your-svix-api-key
+STACK_SVIX_SERVER_URL=https://api.svix.com
+
+# Email (optional)
+STACK_EMAIL_FROM=noreply@yourdomain.com
+STACK_SMTP_HOST=smtp.sendgrid.net
+STACK_SMTP_PORT=587
+STACK_SMTP_USER=apikey
+STACK_SMTP_PASSWORD=your-smtp-password
+```
+
+### Important: Generate Server Secret
+
+**Never use the default server secret in production!** Generate a secure random value:
+
+```bash
+openssl rand -base64 32
+```
+
+## Docker Compose Setup
+
+For a complete setup with dependencies:
+
+```yaml
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:14
+    environment:
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: stackframe
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:latest
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: stackframe
+      CLICKHOUSE_PASSWORD: password
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+    ports:
+      - "8123:8123"
+
+  stack-auth:
+    image: stack-auth:latest
+    env_file: .env
+    ports:
+      - "8101:8101"
+      - "8102:8102"
+    depends_on:
+      - postgres
+      - clickhouse
+
+volumes:
+  postgres-data:
+  clickhouse-data:
+```
+
+Run with:
+
+```bash
+docker-compose up -d
+```
+
+## Database Setup
+
+### PostgreSQL Requirements
+
+Stack Auth requires PostgreSQL with these extensions:
+
+```sql
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+```
+
+### Migrations
+
+Migrations run automatically on startup when `STACK_RUN_MIGRATIONS=true`. To skip migrations:
+
+```bash
+STACK_SKIP_MIGRATIONS=true
+```
+
+### Seed Script
+
+The seed script creates the internal project. To skip:
+
+```bash
+STACK_SKIP_SEED_SCRIPT=true
+```
+
+### Manual Migration
+
+Run migrations manually:
+
+```bash
+cd apps/backend
+node dist/db-migrations.mjs migrate
+node dist/db-migrations.mjs seed
+```
+
+## Build Configuration
+
+The Docker build uses multi-stage builds:
+
+### 1. Base Stage
+
+- Installs Node.js 22.21.1
+- Configures pnpm 10.23.0
+- Installs build tools (turbo, tsx)
+
+### 2. Prune Stage
+
+- Generates SDK files
+- Uses Turbo to prune dependencies
+- Includes only backend and dashboard
+
+### 3. Build Stage
+
+- Installs dependencies
+- Builds Next.js apps in standalone mode
+- Compiles migration scripts
+
+### 4. Final Stage
+
+- Uses slim Node.js image
+- Includes only runtime dependencies
+- Runs as non-root user
+
+## Port Configuration
+
+Customize ports using the `NEXT_PUBLIC_STACK_PORT_PREFIX` variable:
+
+```bash
+# Default ports (prefix: 81)
+NEXT_PUBLIC_STACK_PORT_PREFIX=81
+# Dashboard: 8101
+# Backend: 8102
+
+# Custom ports (prefix: 30)
+NEXT_PUBLIC_STACK_PORT_PREFIX=30
+# Dashboard: 3001
+# Backend: 3002
+```
+
+## Production Deployment
+
+### Security Checklist
+
+- [ ] Generate strong `STACK_SERVER_SECRET`
+- [ ] Use secure database credentials
+- [ ] Enable HTTPS/TLS
+- [ ] Configure firewall rules
+- [ ] Set up database backups
+- [ ] Enable webhook signature verification
+- [ ] Configure CORS appropriately
+- [ ] Use secrets management (e.g., Kubernetes secrets, AWS Secrets Manager)
+
+### Reverse Proxy Setup
+
+Example Nginx configuration:
+
+```nginx
+server {
+  listen 443 ssl http2;
+  server_name auth.yourdomain.com;
+
+  ssl_certificate /path/to/cert.pem;
+  ssl_certificate_key /path/to/key.pem;
+
+  # Dashboard
+  location / {
+    proxy_pass http://localhost:8101;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+  }
+}
+
+server {
+  listen 443 ssl http2;
+  server_name api.yourdomain.com;
+
+  ssl_certificate /path/to/cert.pem;
+  ssl_certificate_key /path/to/key.pem;
+
+  # API
+  location / {
+    proxy_pass http://localhost:8102;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+  }
+}
+```
+
+### Health Checks
+
+Monitor container health:
+
+```bash
+# Check if services are running
+curl http://localhost:8101/health
+curl http://localhost:8102/health
+```
+
+## Scaling
+
+### Horizontal Scaling
+
+Run multiple Stack Auth instances behind a load balancer:
+
+```yaml
+services:
+  stack-auth:
+    image: stack-auth:latest
+    deploy:
+      replicas: 3
+    # ... rest of config
+```
+
+### Database Scaling
+
+- Use PostgreSQL read replicas for analytics queries
+- Configure connection pooling (e.g., PgBouncer)
+- Scale ClickHouse for high analytics volume
+
+## Backup & Recovery
+
+### Database Backup
+
+```bash
+# PostgreSQL backup
+docker exec postgres pg_dump -U postgres stackframe > backup.sql
+
+# ClickHouse backup
+docker exec clickhouse clickhouse-backup create
+```
+
+### Restore
+
+```bash
+# PostgreSQL restore
+docker exec -i postgres psql -U postgres stackframe < backup.sql
+
+# ClickHouse restore
+docker exec clickhouse clickhouse-backup restore
+```
+
+## Monitoring
+
+### Logging
+
+View container logs:
+
+```bash
+docker logs stack-auth -f --tail 100
+```
+
+### Metrics
+
+Monitor key metrics:
+- Request latency
+- Error rates
+- Database connection pool usage
+- ClickHouse query performance
+
+## Troubleshooting
+
+### Container Won't Start
+
+1. Check logs: `docker logs stack-auth`
+2. Verify environment variables
+3. Ensure database is accessible
+4. Check port conflicts
+
+### Migration Failures
+
+1. Check database connectivity
+2. Verify PostgreSQL extensions are installed
+3. Review migration logs in container
+4. Run migrations manually if needed
+
+### Memory Issues
+
+Increase container memory:
+
+```bash
+docker run --memory=4g stack-auth
+```
+
+## Updating
+
+### Update Process
+
+1. **Backup** your database
+2. **Pull** the latest image or rebuild
+3. **Stop** the current container
+4. **Start** the new container (migrations run automatically)
+5. **Verify** the deployment
+
+```bash
+# Rebuild image
+docker build -f docker/server/Dockerfile -t stack-auth:latest .
+
+# Restart container
+docker stop stack-auth
+docker rm stack-auth
+docker run -d --name stack-auth --env-file .env -p 8101:8101 -p 8102:8102 stack-auth:latest
+```
+
+## Support
+
+For self-hosting support:
+
+- GitHub Issues: https://github.com/stack-auth/stack
+- Documentation: https://docs.stack-auth.com
+- Discord Community: [Join here]

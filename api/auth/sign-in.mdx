@@ -1,0 +1,112 @@
+---
+title: Sign In
+description: Authenticate users with email and password
+---
+
+# Sign In
+
+Authenticate a user with their email address and password.
+
+## Endpoint
+
+```
+POST /api/v1/auth/password/sign-in
+```
+
+## Authentication
+
+**Required:** Client API or higher
+
+## Request Body
+
+<ParamField body="email" type="string" required>
+  The user's email address
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  The user's password
+</ParamField>
+
+## Response
+
+<ResponseField name="access_token" type="string">
+  JWT access token for authenticating subsequent requests
+</ResponseField>
+
+<ResponseField name="refresh_token" type="string">
+  Token used to obtain new access tokens when they expire
+</ResponseField>
+
+<ResponseField name="user_id" type="string">
+  Unique identifier for the authenticated user
+</ResponseField>
+
+## Example Request
+
+```bash
+curl -X POST https://api.stack-auth.com/api/v1/auth/password/sign-in \
+  -H "Content-Type: application/json" \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Publishable-Client-Key: your_publishable_key" \
+  -H "X-Stack-Access-Type: client" \
+  -d '{
+    "email": "user@example.com",
+    "password": "secure_password123"
+  }'
+```
+
+## Example Response
+
+```json
+{
+  "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "refresh_token": "rt_1234567890abcdef",
+  "user_id": "550e8400-e29b-41d4-a716-446655440000"
+}
+```
+
+## Error Responses
+
+### 400 Bad Request
+
+**Email/Password Mismatch**
+
+```json
+{
+  "code": "EMAIL_PASSWORD_MISMATCH",
+  "message": "Invalid email or password"
+}
+```
+
+### 403 Forbidden
+
+**Password Authentication Not Enabled**
+
+```json
+{
+  "code": "PASSWORD_AUTHENTICATION_NOT_ENABLED",
+  "message": "Password authentication is not enabled for this project"
+}
+```
+
+**MFA Required**
+
+When multi-factor authentication is enabled for the user:
+
+```json
+{
+  "code": "MFA_REQUIRED",
+  "message": "Multi-factor authentication is required",
+  "data": {
+    "nonce": "mfa_nonce_token"
+  }
+}
+```
+
+Use the returned nonce to complete MFA verification at `/api/v1/auth/mfa/sign-in`.
+
+## Related Endpoints
+
+- [Sign Up](/api/auth/sign-up) - Create a new account
+- [Sign Out](/api/auth/sign-out) - End the current session
+- [MFA Sign In](/api/auth/mfa) - Complete multi-factor authentication

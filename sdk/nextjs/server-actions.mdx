@@ -1,0 +1,309 @@
+---
+title: Server Actions
+description: Use Stack Auth in Next.js server actions for form handling and mutations
+---
+
+Stack Auth works seamlessly with Next.js server actions, allowing you to perform authenticated operations directly from your forms and components.
+
+## Basic Usage
+
+Access the current user in server actions using `stackServerApp.getUser()`:
+
+```tsx
+// app/actions.ts
+'use server';
+
+import { stackServerApp } from './stack';
+import { revalidatePath } from 'next/cache';
+
+export async function updateProfile(formData: FormData) {
+  const user = await stackServerApp.getUser();
+  
+  if (!user) {
+    throw new Error('Not authenticated');
+  }
+  
+  const displayName = formData.get('displayName') as string;
+  
+  await user.update({
+    displayName,
+  });
+  
+  revalidatePath('/profile');
+}
+```
+
+## Form Actions
+
+Use server actions directly in form components:
+
+```tsx
+// app/profile/page.tsx
+import { updateProfile } from './actions';
+import { stackServerApp } from './stack';
+
+export default async function ProfilePage() {
+  const user = await stackServerApp.getUser({ or: 'redirect' });
+  
+  return (
+    <form action={updateProfile}>
+      <input 
+        name="displayName" 
+        defaultValue={user.displayName || ''}
+        placeholder="Display Name"
+      />
+      <button type="submit">Update Profile</button>
+    </form>
+  );
+}
+```
+
+## Authentication Guards
+
+Create reusable guards for server actions:
+
+```tsx
+// lib/auth-guard.ts
+import { stackServerApp } from './stack';
+
+export async function requireAuth() {
+  const user = await stackServerApp.getUser();
+  
+  if (!user) {
+    throw new Error('Authentication required');
+  }
+  
+  return user;
+}
+
+export async function requireTeamMember(teamId: string) {
+  const user = await requireAuth();
+  const teams = await user.listTeams();
+  
+  const team = teams.find(t => t.id === teamId);
+  if (!team) {
+    throw new Error('Not a team member');
+  }
+  
+  return { user, team };
+}
+```
+
+Use guards in your actions:
+
+```tsx
+'use server';
+
+import { requireTeamMember } from './lib/auth-guard';
+
+export async function createProject(teamId: string, name: string) {
+  const { user, team } = await requireTeamMember(teamId);
+  
+  // Create project logic here
+  console.log(`Creating project "${name}" for team ${team.displayName}`);
+}
+```
+
+## User Management Actions
+
+### Create User
+
+```tsx
+'use server';
+
+import { stackServerApp } from './stack';
+
+export async function createUser(email: string, password: string) {
+  const user = await stackServerApp.createUser({
+    primaryEmail: email,
+    password,
+  });
+  
+  return { userId: user.id };
+}
+```
+
+### Update User
+
+```tsx
+'use server';
+
+import { stackServerApp } from './stack';
+
+export async function updateUserProfile(data: {
+  displayName?: string;
+  profileImageUrl?: string;
+}) {
+  const user = await stackServerApp.getUser({ or: 'throw' });
+  
+  await user.update(data);
+  
+  revalidatePath('/profile');
+}
+```
+
+### Delete User
+
+```tsx
+'use server';
+
+import { stackServerApp } from './stack';
+import { redirect } from 'next/navigation';
+
+export async function deleteAccount() {
+  const user = await stackServerApp.getUser({ or: 'throw' });
+  
+  await user.delete();
+  
+  redirect('/');
+}
+```
+
+## Team Actions
+
+### Create Team
+
+```tsx
+'use server';
+
+import { stackServerApp } from './stack';
+import { revalidatePath } from 'next/cache';
+
+export async function createTeam(name: string) {
+  const user = await stackServerApp.getUser({ or: 'throw' });
+  
+  const team = await stackServerApp.createTeam({
+    displayName: name,
+  });
+  
+  revalidatePath('/teams');
+  
+  return { teamId: team.id };
+}
+```
+
+### Invite Team Member
+
+```tsx
+'use server';
+
+import { stackServerApp } from './stack';
+
+export async function inviteTeamMember(teamId: string, email: string) {
+  const user = await stackServerApp.getUser({ or: 'throw' });
+  const team = await stackServerApp.getTeam(teamId);
+  
+  if (!team) {
+    throw new Error('Team not found');
+  }
+  
+  await team.inviteUser({
+    email,
+  });
+}
+```
+
+## Error Handling
+
+Handle authentication errors gracefully:
+
+```tsx
+'use server';
+
+import { stackServerApp } from './stack';
+
+export async function protectedAction() {
+  try {
+    const user = await stackServerApp.getUser();
+    
+    if (!user) {
+      return { error: 'Not authenticated' };
+    }
+    
+    // Perform action
+    
+    return { success: true };
+  } catch (error) {
+    console.error('Action failed:', error);
+    return { error: 'An error occurred' };
+  }
+}
+```
+
+Use in components:
+
+```tsx
+'use client';
+
+import { useState } from 'react';
+import { protectedAction } from './actions';
+
+export function ActionButton() {
+  const [error, setError] = useState<string | null>(null);
+  
+  async function handleClick() {
+    const result = await protectedAction();
+    
+    if (result.error) {
+      setError(result.error);
+    } else {
+      setError(null);
+      // Handle success
+    }
+  }
+  
+  return (
+    <div>
+      <button onClick={handleClick}>Perform Action</button>
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
+}
+```
+
+## Validation with Zod
+
+Combine server actions with Zod for type-safe validation:
+
+```tsx
+'use server';
+
+import { z } from 'zod';
+import { stackServerApp } from './stack';
+import { revalidatePath } from 'next/cache';
+
+const profileSchema = z.object({
+  displayName: z.string().min(1).max(100),
+  bio: z.string().max(500).optional(),
+});
+
+export async function updateProfile(data: z.infer<typeof profileSchema>) {
+  const user = await stackServerApp.getUser({ or: 'throw' });
+  
+  const validated = profileSchema.parse(data);
+  
+  await user.update(validated);
+  
+  revalidatePath('/profile');
+  
+  return { success: true };
+}
+```
+
+## Best Practices
+
+<Card title="Always validate input" icon="shield-check">
+  Validate all form data and user input in server actions before processing.
+</Card>
+
+<Card title="Use revalidatePath" icon="arrows-rotate">
+  Call `revalidatePath()` after mutations to update cached data.
+</Card>
+
+<Card title="Handle errors gracefully" icon="triangle-exclamation">
+  Return error objects instead of throwing to provide better UX.
+</Card>
+
+<Card title="Keep actions focused" icon="bullseye">
+  Create single-purpose server actions rather than large multi-function handlers.
+</Card>

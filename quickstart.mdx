@@ -1,80 +1,272 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: Quick Start Guide
+description: Get Stack Auth running in your Next.js application in under 5 minutes.
 ---
 
-## Get started in three steps
+# Quick Start
 
-Get your documentation site running locally and make your first customization.
+Get Stack Auth up and running in your Next.js app in just 5 minutes. This guide will have you authenticating users with OAuth, magic links, and password credentials.
 
-### Step 1: Set up your local environment
+<Steps>
+  <Step title="Run the Setup Wizard">
+    Navigate to your Next.js project directory and run the Stack Auth initialization wizard:
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
+    ```bash
+    npx @stackframe/init-stack@latest
+    ```
+
+    The wizard will:
+    - Install the `@stackframe/stack` package
+    - Create a `stack.ts` configuration file
+    - Set up authentication route handlers
+    - Configure your Next.js app
+
+    <Note>
+      If you're in a CI/CD environment or don't want to open a browser, add the `--no-browser` flag:
+      ```bash
+      npx @stackframe/init-stack@latest --no-browser
+      ```
+    </Note>
+  </Step>
+
+  <Step title="Create a Stack Auth Project">
+    Go to the [Stack Auth dashboard](https://app.stack-auth.com/projects) and:
     
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+    1. Create a new account (if you don't have one)
+    2. Click "Create New Project"
+    3. Name your project
+    4. Copy the generated API keys
 
-### Step 2: Deploy your changes
+    <img src="/.github/assets/create-project.gif" alt="Creating a Stack Auth project" />
+  </Step>
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+  <Step title="Add Environment Variables">
+    Create or update your `.env.local` file in your Next.js project root:
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+    ```bash .env.local
+    NEXT_PUBLIC_STACK_PROJECT_ID=<your-project-id>
+    NEXT_PUBLIC_STACK_PUBLISHABLE_CLIENT_KEY=<your-publishable-client-key>
+    STACK_SECRET_SERVER_KEY=<your-secret-server-key>
+    ```
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+    <Warning>
+      Never commit your `STACK_SECRET_SERVER_KEY` to version control. Add `.env.local` to your `.gitignore` file.
+    </Warning>
+  </Step>
 
-### Step 3: Go live
+  <Step title="Configure Stack Auth">
+    The setup wizard creates a `stack.ts` file. Here's what it looks like:
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
+    ```tsx stack.ts
+    import "server-only";
+    import { StackServerApp } from "@stackframe/stack";
 
-## Next steps
+    export const stackServerApp = new StackServerApp({
+      tokenStore: "nextjs-cookie",
+    });
+    ```
 
-Now that you have your docs running, explore these key features:
+    This configuration uses Next.js cookies for secure token storage.
+  </Step>
+
+  <Step title="Wrap Your App with StackProvider">
+    Update your root layout to include the Stack Auth provider:
+
+    ```tsx app/layout.tsx
+    import { StackProvider, StackTheme } from "@stackframe/stack";
+    import { stackServerApp } from "./stack";
+
+    export default function RootLayout({
+      children,
+    }: {
+      children: React.ReactNode;
+    }) {
+      return (
+        <html lang="en">
+          <body>
+            <StackProvider app={stackServerApp}>
+              <StackTheme>
+                {children}
+              </StackTheme>
+            </StackProvider>
+          </body>
+        </html>
+      );
+    }
+    ```
+
+    The `StackTheme` component provides automatic dark/light mode support.
+  </Step>
+
+  <Step title="Set Up Authentication Handler">
+    Create a catch-all route for Stack Auth pages:
+
+    ```tsx app/handler/[...stack]/page.tsx
+    import { StackHandler } from "@stackframe/stack";
+    import { stackServerApp } from "@/stack";
+
+    export default function Handler(props) {
+      return <StackHandler fullPage app={stackServerApp} routeProps={props} />;
+    }
+    ```
+
+    This single component handles all authentication flows:
+    - Sign in at `/handler/signin`
+    - Sign up at `/handler/signup`
+    - Account settings at `/handler/account-settings`
+    - Password reset at `/handler/password-reset`
+    - Email verification at `/handler/email-verification`
+  </Step>
+
+  <Step title="Add Authentication to Your Pages">
+    Now you can use Stack Auth in any component:
+
+    ```tsx app/page.tsx
+    'use client';
+
+    import { useUser, useStackApp } from '@stackframe/stack';
+    import { useRouter } from 'next/navigation';
+
+    export default function Home() {
+      const user = useUser();
+      const app = useStackApp();
+      const router = useRouter();
+
+      if (!user) {
+        return (
+          <div>
+            <h1>Welcome!</h1>
+            <button onClick={() => router.push(app.urls.signIn)}>
+              Sign In
+            </button>
+            <button onClick={() => router.push(app.urls.signUp)}>
+              Sign Up
+            </button>
+          </div>
+        );
+      }
+
+      return (
+        <div>
+          <h1>Welcome back, {user.displayName}!</h1>
+          <p>Email: {user.primaryEmail}</p>
+          <button onClick={() => router.push(app.urls.signOut)}>
+            Sign Out
+          </button>
+        </div>
+      );
+    }
+    ```
+  </Step>
+
+  <Step title="Test Your Authentication">
+    Start your development server:
+
+    ```bash
+    npm run dev
+    ```
+
+    Visit these URLs to test:
+    - Sign up: [http://localhost:3000/handler/signup](http://localhost:3000/handler/signup)
+    - Sign in: [http://localhost:3000/handler/signin](http://localhost:3000/handler/signin)
+    - Account settings: [http://localhost:3000/handler/account-settings](http://localhost:3000/handler/account-settings)
+
+    <Note>
+      Stack Auth provides shared development OAuth keys for Google, GitHub, and other providers so you can test immediately without any OAuth app setup.
+    </Note>
+  </Step>
+</Steps>
+
+## Next Steps
 
 <CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
+  <Card title="Add UI Components" icon="paintbrush" href="/components/sign-in">
+    Use pre-built components like `<UserButton>`, `<SignIn>`, and `<AccountSettings>`
+  </Card>
+  <Card title="Protect Routes" icon="lock" href="/sdk/nextjs/middleware">
+    Learn how to create protected pages and API routes
+  </Card>
+  <Card title="Configure OAuth" icon="key" href="/auth/oauth">
+    Set up your own OAuth providers for production
+  </Card>
+  <Card title="Teams & RBAC" icon="users-gear" href="/teams/overview">
+    Add multi-tenancy and role-based access control
+  </Card>
 </CardGroup>
 
+## Using Pre-Built Components
+
+Stack Auth includes ready-to-use components for common auth flows:
+
+<CodeGroup>
+```tsx Sign In Component
+import { SignIn } from '@stackframe/stack';
+
+export default function SignInPage() {
+  return <SignIn fullPage />;
+}
+```
+
+```tsx User Button
+import { UserButton } from '@stackframe/stack';
+
+export default function Header() {
+  return (
+    <nav>
+      <UserButton />
+    </nav>
+  );
+}
+```
+
+```tsx Account Settings
+import { AccountSettings } from '@stackframe/stack';
+
+export default function SettingsPage() {
+  return <AccountSettings fullPage />;
+}
+```
+</CodeGroup>
+
+## Server-Side Authentication
+
+Access user data in Server Components and API routes:
+
+```tsx app/api/profile/route.ts
+import { stackServerApp } from '@/stack';
+import { NextResponse } from 'next/server';
+
+export async function GET() {
+  const user = await stackServerApp.getUser();
+  
+  if (!user) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  return NextResponse.json({
+    id: user.id,
+    email: user.primaryEmail,
+    displayName: user.displayName,
+  });
+}
+```
+
+## Common Issues
+
+<AccordionGroup>
+  <Accordion title="Environment variables not loading">
+    Make sure your `.env.local` file is in the root of your Next.js project and restart your dev server after adding environment variables.
+  </Accordion>
+
+  <Accordion title="OAuth providers not showing">
+    By default, Stack Auth uses shared development keys for OAuth providers. Configure your own OAuth apps in the Stack Auth dashboard for production.
+  </Accordion>
+
+  <Accordion title="Cookies not working in development">
+    Ensure you're accessing your app at `http://localhost:3000` (not `127.0.0.1`) for proper cookie handling.
+  </Accordion>
+</AccordionGroup>
+
 <Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
+  Need help? Join our [Discord community](https://discord.stack-auth.com) or check out the [full documentation](https://docs.stack-auth.com).
 </Note>

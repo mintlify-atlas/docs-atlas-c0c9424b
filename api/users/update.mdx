@@ -1,0 +1,303 @@
+---
+title: Update User
+description: Modify user account attributes and metadata
+---
+
+# Update User
+
+Update an existing user's attributes, authentication methods, and metadata.
+
+## Endpoint
+
+```
+PATCH /api/v1/users/{user_id}
+```
+
+## Authentication
+
+**Required:** 
+- Client API (for own user with limited fields)
+- Server API or Admin API (for any user, all fields)
+
+## Path Parameters
+
+<ParamField path="user_id" type="string" required>
+  User ID to update, or `me` for the current authenticated user
+</ParamField>
+
+## Request Body
+
+All fields are optional. Only include fields you want to update.
+
+<ParamField body="display_name" type="string | null">
+  User's display name
+</ParamField>
+
+<ParamField body="profile_image_url" type="string | null">
+  URL or base64 encoded image data. Set to `null` to remove.
+</ParamField>
+
+<ParamField body="primary_email" type="string">
+  Change user's primary email address
+</ParamField>
+
+<ParamField body="primary_email_verified" type="boolean">
+  Manually verify or unverify email (Server/Admin only)
+</ParamField>
+
+<ParamField body="primary_email_auth_enabled" type="boolean">
+  Enable/disable email authentication
+</ParamField>
+
+<ParamField body="password" type="string | null">
+  Update password. Set to `null` to remove password auth.
+</ParamField>
+
+<ParamField body="otp_auth_enabled" type="boolean">
+  Enable/disable OTP authentication
+</ParamField>
+
+<ParamField body="requires_totp_mfa" type="boolean">
+  Enable/disable MFA requirement
+</ParamField>
+
+<ParamField body="selected_team_id" type="string | null">
+  Change user's selected team
+</ParamField>
+
+<ParamField body="client_metadata" type="object | null">
+  Update client metadata (partial update supported)
+</ParamField>
+
+<ParamField body="client_read_only_metadata" type="object | null">
+  Update client read-only metadata (Server/Admin only)
+</ParamField>
+
+<ParamField body="server_metadata" type="object | null">
+  Update server metadata (Server/Admin only)
+</ParamField>
+
+<ParamField body="restricted_by_admin" type="boolean">
+  Restrict or unrestrict user account (Admin only)
+</ParamField>
+
+<ParamField body="restricted_by_admin_reason" type="string | null">
+  Public reason for restriction (Admin only)
+</ParamField>
+
+<ParamField body="restricted_by_admin_private_details" type="string | null">
+  Private details about restriction (Admin only)
+</ParamField>
+
+## Response
+
+Returns the updated user object with all fields.
+
+## Example Request (Client)
+
+```bash
+curl -X PATCH https://api.stack-auth.com/api/v1/users/me \
+  -H "Content-Type: application/json" \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Publishable-Client-Key: your_publishable_key" \
+  -H "X-Stack-Access-Type: client" \
+  -H "X-Stack-Access-Token: user_access_token" \
+  -d '{
+    "display_name": "John Updated",
+    "client_metadata": {
+      "theme": "dark"
+    }
+  }'
+```
+
+## Example Request (Server)
+
+```bash
+curl -X PATCH https://api.stack-auth.com/api/v1/users/550e8400-e29b-41d4-a716-446655440000 \
+  -H "Content-Type: application/json" \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Secret-Server-Key: your_secret_key" \
+  -H "X-Stack-Access-Type: server" \
+  -d '{
+    "primary_email_verified": true,
+    "server_metadata": {
+      "subscription_tier": "premium",
+      "notes": "Upgraded from free tier"
+    }
+  }'
+```
+
+## Example Response
+
+```json
+{
+  "id": "550e8400-e29b-41d4-a716-446655440000",
+  "display_name": "John Updated",
+  "primary_email": "john@example.com",
+  "primary_email_verified": true,
+  "primary_email_auth_enabled": true,
+  "profile_image_url": "https://cdn.stack-auth.com/profiles/abc123.jpg",
+  "signed_up_at_millis": 1704067200000,
+  "has_password": true,
+  "otp_auth_enabled": false,
+  "auth_with_email": true,
+  "requires_totp_mfa": false,
+  "passkey_auth_enabled": false,
+  "oauth_providers": [],
+  "selected_team_id": "cce084a3-28b7-418e-913e-c8ee6d802ea4",
+  "selected_team": {
+    "id": "cce084a3-28b7-418e-913e-c8ee6d802ea4",
+    "display_name": "My Team"
+  },
+  "last_active_at_millis": 1704326400000,
+  "client_metadata": {
+    "theme": "dark"
+  },
+  "client_read_only_metadata": {},
+  "server_metadata": {
+    "subscription_tier": "premium",
+    "notes": "Upgraded from free tier"
+  },
+  "is_anonymous": false,
+  "is_restricted": false,
+  "restricted_reason": null
+}
+```
+
+## Error Responses
+
+### 400 Bad Request
+
+**Email Already in Use**
+
+```json
+{
+  "code": "USER_WITH_EMAIL_ALREADY_EXISTS",
+  "message": "Another user already has this email address"
+}
+```
+
+**Invalid Profile Image**
+
+```json
+{
+  "code": "BAD_REQUEST",
+  "message": "Invalid profile image URL or format"
+}
+```
+
+### 403 Forbidden
+
+**Insufficient Permissions**
+
+```json
+{
+  "code": "INSUFFICIENT_PERMISSIONS",
+  "message": "You do not have permission to update this field"
+}
+```
+
+### 404 Not Found
+
+**User Not Found**
+
+```json
+{
+  "code": "USER_NOT_FOUND",
+  "message": "User not found"
+}
+```
+
+**Team Not Found**
+
+```json
+{
+  "code": "TEAM_NOT_FOUND",
+  "message": "Selected team does not exist"
+}
+```
+
+## Field Permissions
+
+Client API restrictions when updating own user:
+
+| Field | Client (Me) | Server | Admin |
+|-------|-------------|--------|-------|
+| `display_name` | ✓ | ✓ | ✓ |
+| `profile_image_url` | ✓ | ✓ | ✓ |
+| `primary_email` | ✓ | ✓ | ✓ |
+| `primary_email_verified` | ✗ | ✓ | ✓ |
+| `password` | ✓ | ✓ | ✓ |
+| `selected_team_id` | ✓ | ✓ | ✓ |
+| `client_metadata` | ✓ | ✓ | ✓ |
+| `client_read_only_metadata` | ✗ | ✓ | ✓ |
+| `server_metadata` | ✗ | ✓ | ✓ |
+| `restricted_by_admin` | ✗ | ✗ | ✓ |
+
+## Metadata Updates
+
+Metadata can be updated in two ways:
+
+### Full Replace
+
+```json
+{
+  "client_metadata": {
+    "new_key": "new_value"
+  }
+}
+```
+
+Replaces entire metadata object.
+
+### Partial Update (Recommended)
+
+Use dot notation in field names:
+
+```json
+{
+  "client_metadata.preferences.theme": "dark",
+  "client_metadata.new_field": "value"
+}
+```
+
+Merges with existing metadata without overwriting other keys.
+
+## Changing Email
+
+When updating `primary_email`:
+
+1. Email verification is reset to `false`
+2. User receives verification email (if enabled)
+3. Old email remains until new one is verified (depending on config)
+
+## Removing Password
+
+Set `password: null` to disable password authentication:
+
+```json
+{
+  "password": null
+}
+```
+
+Ensure user has alternative authentication method enabled.
+
+## Profile Image Upload
+
+Supports:
+- **URL**: `https://example.com/image.jpg`
+- **Base64**: `data:image/jpeg;base64,/9j/4AAQ...`
+- **Remove**: `null`
+
+Base64 images are uploaded to CDN automatically.
+
+## Webhooks
+
+Updating a user triggers the `user.updated` webhook event.
+
+## Related Endpoints
+
+- [Get User](/api/users/get) - Retrieve user data
+- [Create User](/api/users/create) - Create new user
+- [Delete User](/api/users/delete) - Remove user

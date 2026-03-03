@@ -1,0 +1,188 @@
+---
+title: User Management Overview
+description: Comprehensive guide to managing users in Stack Auth
+---
+
+Stack Auth provides powerful user management capabilities through both the dashboard and REST API. You can create, read, update, and delete users, manage their authentication methods, permissions, and metadata.
+
+## User Object Structure
+
+Users in Stack Auth contain the following key properties:
+
+- **id**: Unique UUID identifier
+- **display_name**: User's display name (optional)
+- **primary_email**: Primary email address
+- **primary_email_verified**: Email verification status
+- **primary_email_auth_enabled**: Whether email can be used for authentication
+- **profile_image_url**: URL to user's profile image
+- **signed_up_at_millis**: Registration timestamp
+- **last_active_at_millis**: Last activity timestamp
+- **is_anonymous**: Whether user is anonymous
+- **is_restricted**: Whether user is restricted (e.g., email not verified)
+- **restricted_reason**: Reason for restriction
+
+## User States
+
+### Anonymous Users
+
+Anonymous users are created without authentication. They are always restricted until they complete sign-up.
+
+```typescript
+{
+  is_anonymous: true,
+  is_restricted: true,
+  restricted_reason: { type: "anonymous" }
+}
+```
+
+### Restricted Users
+
+Users can be restricted for several reasons:
+
+1. **Email Not Verified**: When `requireEmailVerification` is enabled in onboarding config
+2. **Restricted by Administrator**: Manually restricted via sign-up rules or admin action
+3. **Anonymous**: Not yet signed up
+
+```typescript
+restricted_reason: {
+  type: "email_not_verified" | "restricted_by_administrator" | "anonymous"
+}
+```
+
+## API Endpoints
+
+### List Users
+
+```http
+GET /api/latest/users
+```
+
+**Query Parameters:**
+- `team_id`: Filter users by team membership
+- `limit`: Maximum items to return
+- `cursor`: Pagination cursor
+- `order_by`: Sort field (defaults to `signed_up_at`)
+- `desc`: Sort in descending order ("true" or "false")
+- `query`: Free-text search (matches ID, display name, email)
+- `include_anonymous`: Include anonymous users ("true" or "false")
+- `include_restricted`: Include restricted users ("true" or "false")
+
+### Get User
+
+```http
+GET /api/latest/users/{user_id}
+```
+
+### Create User
+
+```http
+POST /api/latest/users
+```
+
+**Request Body:**
+```json
+{
+  "primary_email": "user@example.com",
+  "primary_email_verified": true,
+  "primary_email_auth_enabled": true,
+  "display_name": "John Doe",
+  "password": "securepassword123",
+  "client_metadata": {},
+  "server_metadata": {}
+}
+```
+
+### Update User
+
+```http
+PATCH /api/latest/users/{user_id}
+```
+
+### Delete User
+
+```http
+DELETE /api/latest/users/{user_id}
+```
+
+## Dashboard Features
+
+### User Table
+
+The dashboard provides a comprehensive user table with:
+
+- **Search & Filter**: Search by ID, name, or email
+- **Sorting**: Sort by sign-up date or other fields
+- **Export**: Export user data to CSV/JSON
+- **Bulk Actions**: Manage multiple users at once
+
+### User Details
+
+Click on any user to view:
+
+- Profile information
+- Authentication methods
+- Team memberships
+- Permissions
+- Session history
+- Metadata
+
+## User Metadata
+
+Stack Auth supports three types of metadata:
+
+### Client Metadata
+
+Readable and writable by the client:
+
+```typescript
+client_metadata: {
+  preferences: {
+    theme: "dark",
+    language: "en"
+  }
+}
+```
+
+### Client Read-Only Metadata
+
+Readable by client, writable only by server:
+
+```typescript
+client_read_only_metadata: {
+  subscription_tier: "premium",
+  account_status: "active"
+}
+```
+
+### Server Metadata
+
+Only accessible server-side:
+
+```typescript
+server_metadata: {
+  internal_notes: "VIP customer",
+  risk_score: 0.1
+}
+```
+
+## Personal Teams
+
+When `createPersonalTeamOnSignUp` is enabled, Stack Auth automatically creates a personal team for each user. The team name is derived from:
+
+1. User's display name: "[Name]'s Team"
+2. User's email: "[Email]'s Team"
+3. Default: "Personal Team"
+
+## Best Practices
+
+1. **Always validate emails** before setting `primary_email_auth_enabled`
+2. **Use server metadata** for sensitive information
+3. **Enable email verification** for production environments
+4. **Set appropriate restrictions** for users who haven't completed onboarding
+5. **Use pagination** when listing users to avoid performance issues
+
+## Next Steps
+
+- [User Profiles & Data](/users/profile)
+- [User Permissions](/users/permissions)
+- [User Impersonation](/users/impersonation)

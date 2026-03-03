@@ -1,0 +1,318 @@
+---
+title: Middleware
+description: Protect routes and add authentication checks with Next.js middleware
+---
+
+Stack Auth integrates with Next.js middleware to protect routes and perform authentication checks before requests reach your pages.
+
+## Basic Setup
+
+Create a middleware file at the root of your `src` directory:
+
+```tsx
+// src/middleware.ts
+import { NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
+import { stackServerApp } from './stack';
+
+export async function middleware(request: NextRequest) {
+  const user = await stackServerApp.getUser();
+  
+  if (!user) {
+    return NextResponse.redirect(stackServerApp.urls.signIn);
+  }
+  
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: '/protected/:path*',
+};
+```
+
+## Route Protection
+
+### Protect Specific Routes
+
+Use the `matcher` configuration to specify which routes require authentication:
+
+```tsx
+// src/middleware.ts
+export const config = {
+  matcher: [
+    '/dashboard/:path*',
+    '/settings/:path*',
+    '/api/protected/:path*',
+  ],
+};
+```
+
+### Conditional Redirects
+
+Implement different behaviors based on authentication status:
+
+```tsx
+import { NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
+import { stackServerApp } from './stack';
+
+export async function middleware(request: NextRequest) {
+  const user = await stackServerApp.getUser();
+  const { pathname } = request.nextUrl;
+  
+  // Redirect authenticated users away from auth pages
+  if (user && pathname.startsWith('/auth')) {
+    return NextResponse.redirect(new URL('/dashboard', request.url));
+  }
+  
+  // Redirect unauthenticated users to sign in
+  if (!user && pathname.startsWith('/dashboard')) {
+    const signInUrl = new URL(stackServerApp.urls.signIn, request.url);
+    signInUrl.searchParams.set('redirect', pathname);
+    return NextResponse.redirect(signInUrl);
+  }
+  
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: ['/auth/:path*', '/dashboard/:path*'],
+};
+```
+
+## Role-Based Access
+
+Implement role checks in middleware:
+
+```tsx
+import { NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
+import { stackServerApp } from './stack';
+
+export async function middleware(request: NextRequest) {
+  const user = await stackServerApp.getUser();
+  const { pathname } = request.nextUrl;
+  
+  if (!user) {
+    return NextResponse.redirect(new URL(stackServerApp.urls.signIn, request.url));
+  }
+  
+  // Check admin routes
+  if (pathname.startsWith('/admin')) {
+    const hasPermission = await user.hasPermission('admin');
+    
+    if (!hasPermission) {
+      return NextResponse.redirect(new URL('/unauthorized', request.url));
+    }
+  }
+  
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: ['/admin/:path*', '/dashboard/:path*'],
+};
+```
+
+## Team-Based Protection
+
+Restrict access based on team membership:
+
+```tsx
+import { NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
+import { stackServerApp } from './stack';
+
+export async function middleware(request: NextRequest) {
+  const user = await stackServerApp.getUser();
+  
+  if (!user) {
+    return NextResponse.redirect(new URL(stackServerApp.urls.signIn, request.url));
+  }
+  
+  // Extract team ID from URL
+  const teamId = request.nextUrl.pathname.split('/')[2];
+  
+  if (teamId) {
+    const teams = await user.listTeams();
+    const isMember = teams.some(team => team.id === teamId);
+    
+    if (!isMember) {
+      return NextResponse.redirect(new URL('/teams', request.url));
+    }
+  }
+  
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: '/teams/:teamId/:path*',
+};
+```
+
+## Custom Headers
+
+Add custom headers with user information:
+
+```tsx
+import { NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
+import { stackServerApp } from './stack';
+
+export async function middleware(request: NextRequest) {
+  const user = await stackServerApp.getUser();
+  
+  if (!user) {
+    return NextResponse.redirect(new URL(stackServerApp.urls.signIn, request.url));
+  }
+  
+  const response = NextResponse.next();
+  
+  // Add user information to headers
+  response.headers.set('x-user-id', user.id);
+  response.headers.set('x-user-email', user.primaryEmail || '');
+  
+  return response;
+}
+
+export const config = {
+  matcher: '/api/:path*',
+};
+```
+
+## Logging and Analytics
+
+Track authentication events in middleware:
+
+```tsx
+import { NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
+import { stackServerApp } from './stack';
+
+export async function middleware(request: NextRequest) {
+  console.log('Middleware check on:', request.url);
+  
+  const user = await stackServerApp.getUser();
+  
+  if (user) {
+    console.log('Authenticated user:', user.id);
+  } else {
+    console.log('Unauthenticated request');
+  }
+  
+  if (!user) {
+    return NextResponse.redirect(new URL(stackServerApp.urls.signIn, request.url));
+  }
+  
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: '/protected/:path*',
+};
+```
+
+## API Route Protection
+
+Protect API routes with middleware:
+
+```tsx
+import { NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
+import { stackServerApp } from './stack';
+
+export async function middleware(request: NextRequest) {
+  const user = await stackServerApp.getUser();
+  
+  if (!user) {
+    return NextResponse.json(
+      { error: 'Unauthorized' },
+      { status: 401 }
+    );
+  }
+  
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: '/api/protected/:path*',
+};
+```
+
+## Excluding Routes
+
+Exclude specific routes from middleware:
+
+```tsx
+import { NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
+import { stackServerApp } from './stack';
+
+const PUBLIC_PATHS = ['/about', '/contact', '/blog'];
+
+export async function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  
+  // Skip middleware for public paths
+  if (PUBLIC_PATHS.some(path => pathname.startsWith(path))) {
+    return NextResponse.next();
+  }
+  
+  const user = await stackServerApp.getUser();
+  
+  if (!user) {
+    return NextResponse.redirect(new URL(stackServerApp.urls.signIn, request.url));
+  }
+  
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: '/((?!_next/static|_next/image|favicon.ico).*)',
+};
+```
+
+## Performance Considerations
+
+<Warning>
+  Middleware runs on every request that matches your configuration. Keep middleware logic lightweight to avoid performance issues.
+</Warning>
+
+### Optimize with Edge Runtime
+
+Middleware runs on the Edge runtime by default, which is fast and efficient:
+
+```tsx
+import { NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
+import { stackServerApp } from './stack';
+
+// Runs on Edge runtime automatically
+export async function middleware(request: NextRequest) {
+  const user = await stackServerApp.getUser();
+  
+  if (!user) {
+    return NextResponse.redirect(stackServerApp.urls.signIn);
+  }
+  
+  return NextResponse.next();
+}
+```
+
+## Best Practices
+
+<Card title="Use specific matchers" icon="bullseye">
+  Target specific routes instead of matching all routes to reduce overhead.
+</Card>
+
+<Card title="Handle redirects gracefully" icon="arrow-right">
+  Preserve the original URL in redirect parameters so users can return after authentication.
+</Card>
+
+<Card title="Keep logic simple" icon="circle-check">
+  Perform complex authorization checks in page components or server actions, not middleware.
+</Card>
+
+<Card title="Test thoroughly" icon="vial">
+  Test all authentication flows including edge cases and error states.
+</Card>

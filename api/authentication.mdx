@@ -1,0 +1,131 @@
+---
+title: API Authentication
+description: Learn how to authenticate API requests to Stack Auth
+---
+
+# API Authentication
+
+Stack Auth supports three types of API authentication, each with different access levels and use cases.
+
+## Authentication Types
+
+### Client API (Client-side)
+
+Used for client-side applications (web, mobile). Requires a publishable client key and user access token.
+
+**Headers:**
+```bash
+X-Stack-Project-Id: your_project_id
+X-Stack-Publishable-Client-Key: your_publishable_key
+X-Stack-Access-Token: user_access_token
+X-Stack-Access-Type: client
+```
+
+**Permissions:** Limited to current user's data and permitted operations.
+
+### Server API (Server-side)
+
+Used for backend services with elevated privileges.
+
+**Headers:**
+```bash
+X-Stack-Project-Id: your_project_id
+X-Stack-Secret-Server-Key: your_secret_key
+X-Stack-Access-Type: server
+```
+
+**Permissions:** Full access to all project resources.
+
+### Admin API
+
+Used for administrative operations with complete control.
+
+**Headers:**
+```bash
+X-Stack-Project-Id: your_project_id
+X-Stack-Super-Secret-Admin-Key: your_admin_key
+X-Stack-Access-Type: admin
+```
+
+**Permissions:** Unrestricted access to all resources and operations.
+
+## Getting Your API Keys
+
+1. Navigate to your project in the [Stack Auth Dashboard](https://app.stack-auth.com)
+2. Go to **Settings** → **API Keys**
+3. Copy the appropriate keys for your use case
+
+<Warning>
+Never expose your Secret Server Key or Super Secret Admin Key in client-side code. These should only be used in secure backend environments.
+</Warning>
+
+## Example Requests
+
+### Client Request
+
+```bash
+curl -X GET https://api.stack-auth.com/api/v1/users/me \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Publishable-Client-Key: your_publishable_key" \
+  -H "X-Stack-Access-Token: user_access_token" \
+  -H "X-Stack-Access-Type: client"
+```
+
+### Server Request
+
+```bash
+curl -X GET https://api.stack-auth.com/api/v1/users \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Secret-Server-Key: your_secret_key" \
+  -H "X-Stack-Access-Type: server"
+```
+
+## Refresh Tokens
+
+Access tokens expire after a short period. Use refresh tokens to obtain new access tokens without re-authenticating:
+
+```bash
+X-Stack-Refresh-Token: user_refresh_token
+```
+
+## Branch Support
+
+For projects with multiple branches, specify the branch ID:
+
+```bash
+X-Stack-Branch-Id: branch_id
+```
+
+If not specified, the default production branch is used.
+
+## Error Handling
+
+### 401 Unauthorized
+
+Invalid or expired authentication credentials.
+
+```json
+{
+  "code": "AUTHENTICATION_FAILED",
+  "message": "Invalid access token"
+}
+```
+
+### 403 Forbidden
+
+Authenticated but lacking required permissions.
+
+```json
+{
+  "code": "INSUFFICIENT_PERMISSIONS",
+  "message": "You do not have permission to perform this action"
+}
+```
+
+## Best Practices
+
+- **Rotate keys regularly** - Update API keys periodically for security
+- **Use environment variables** - Store keys in environment variables, never in code
+- **Implement token refresh** - Refresh access tokens before they expire
+- **Handle errors gracefully** - Implement proper error handling for auth failures
+- **Use appropriate auth type** - Choose the minimum required permission level

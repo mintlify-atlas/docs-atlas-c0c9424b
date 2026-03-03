@@ -1,0 +1,183 @@
+---
+title: Get Team
+description: Retrieve detailed information about a specific team
+---
+
+# Get Team
+
+Get detailed information about a specific team by its ID.
+
+## Endpoint
+
+```
+GET /api/v1/teams/{team_id}
+```
+
+## Authentication
+
+**Required:** 
+- Client API (only if user is team member)
+- Server API or Admin API (any team)
+
+## Path Parameters
+
+<ParamField path="team_id" type="string" required>
+  Unique identifier of the team
+</ParamField>
+
+## Response
+
+<ResponseField name="id" type="string">
+  Unique identifier for the team
+</ResponseField>
+
+<ResponseField name="display_name" type="string">
+  Team's display name
+</ResponseField>
+
+<ResponseField name="profile_image_url" type="string | null">
+  URL to team's profile image or avatar
+</ResponseField>
+
+<ResponseField name="created_at_millis" type="number">
+  Timestamp when team was created (milliseconds since epoch)
+</ResponseField>
+
+<ResponseField name="client_metadata" type="object">
+  Custom metadata readable and writable by client team members
+</ResponseField>
+
+<ResponseField name="client_read_only_metadata" type="object">
+  Custom metadata readable by client, writable only by server
+</ResponseField>
+
+<ResponseField name="server_metadata" type="object">
+  Custom metadata only accessible by server and admin
+</ResponseField>
+
+## Example Request (Client)
+
+```bash
+curl -X GET https://api.stack-auth.com/api/v1/teams/cce084a3-28b7-418e-913e-c8ee6d802ea4 \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Publishable-Client-Key: your_publishable_key" \
+  -H "X-Stack-Access-Type: client" \
+  -H "X-Stack-Access-Token: user_access_token"
+```
+
+## Example Request (Server)
+
+```bash
+curl -X GET https://api.stack-auth.com/api/v1/teams/cce084a3-28b7-418e-913e-c8ee6d802ea4 \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Secret-Server-Key: your_secret_key" \
+  -H "X-Stack-Access-Type: server"
+```
+
+## Example Response
+
+```json
+{
+  "id": "cce084a3-28b7-418e-913e-c8ee6d802ea4",
+  "display_name": "Engineering Team",
+  "profile_image_url": "https://cdn.stack-auth.com/teams/team123.png",
+  "created_at_millis": 1704067200000,
+  "client_metadata": {
+    "department": "engineering",
+    "color": "#3B82F6",
+    "description": "Core engineering team building product features"
+  },
+  "client_read_only_metadata": {
+    "created_by": "admin@example.com",
+    "onboarding_completed": true
+  },
+  "server_metadata": {
+    "billing_customer_id": "cus_abc123",
+    "subscription_tier": "enterprise",
+    "contract_end_date": "2025-12-31",
+    "internal_notes": "High-value customer"
+  }
+}
+```
+
+## Error Responses
+
+### 403 Forbidden
+
+**Not a Team Member**
+
+```json
+{
+  "code": "TEAM_MEMBERSHIP_REQUIRED",
+  "message": "You must be a member of this team to access it"
+}
+```
+
+### 404 Not Found
+
+**Team Not Found**
+
+```json
+{
+  "code": "TEAM_NOT_FOUND",
+  "message": "Team not found"
+}
+```
+
+## Metadata Access
+
+Metadata visibility depends on authentication type:
+
+| Metadata Field | Client (Member) | Client (Non-member) | Server | Admin |
+|----------------|-----------------|---------------------|--------|-------|
+| `client_metadata` | Read/Write | None | Read/Write | Read/Write |
+| `client_read_only_metadata` | Read | None | Read/Write | Read/Write |
+| `server_metadata` | None | None | Read/Write | Read/Write |
+
+## Getting Team Members
+
+To retrieve the list of team members:
+
+```bash
+GET /api/v1/team-memberships?team_id={team_id}
+```
+
+Or use the team memberships endpoints to manage members.
+
+## Getting Team Permissions
+
+To retrieve team permissions for users:
+
+```bash
+GET /api/v1/team-permissions?team_id={team_id}
+```
+
+## Use Cases
+
+- **Team Profile Page**: Display team information
+- **Team Settings**: Load team data for configuration
+- **Access Control**: Verify team membership
+- **Team Dashboard**: Show team-specific data
+- **Analytics**: Track team activity
+
+## Personal Teams
+
+Personal teams (if enabled) have special characteristics:
+
+- Single member (the owner)
+- Display name: "{user_name}'s Team"
+- Created automatically on user signup
+- Cannot be deleted if it's the user's only team
+
+## Client Restrictions
+
+Client API can only access teams where the authenticated user is a member. Attempting to access other teams returns `403 Forbidden`.
+
+Use Server or Admin API for unrestricted team access.
+
+## Related Endpoints
+
+- [List Teams](/api/teams/list) - Get all teams
+- [Create Team](/api/teams/create) - Create new team
+- [Update Team](/api/teams/update) - Modify team data
+- [Delete Team](/api/teams/delete) - Remove team

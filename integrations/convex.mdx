@@ -1,0 +1,233 @@
+---
+title: "Convex Integration"
+description: "Integrate Stack Auth with Convex for real-time backend functionality"
+---
+
+Stack Auth provides first-class integration with Convex, allowing you to authenticate users in your Convex queries, mutations, and actions.
+
+## Installation
+
+Install the required dependencies:
+
+```bash
+npm install @stackframe/stack convex
+```
+
+## Setup
+
+<Steps>
+<Step title="Initialize Stack Auth">
+  Run the Stack Auth setup wizard:
+
+  ```bash
+  npx @stackframe/init-stack@latest
+  ```
+
+  This will create a Stack Auth project and configure your environment variables.
+</Step>
+
+<Step title="Configure Convex authentication">
+  Create or update `convex/auth.config.ts`:
+
+  ```ts
+  import { getConvexProvidersConfig } from "@stackframe/stack/convex-auth.config";
+
+  export default {
+    providers: getConvexProvidersConfig({
+      projectId: process.env.NEXT_PUBLIC_STACK_PROJECT_ID!,
+      baseUrl: process.env.NEXT_PUBLIC_STACK_API_URL,
+    }),
+  }
+  ```
+</Step>
+
+<Step title="Add Stack Auth component to Convex">
+  Create or update `convex/convex.config.ts`:
+
+  ```ts
+  import { defineApp } from "convex/server";
+  import stackAuthComponent from "@stackframe/stack/convex.config";
+
+  const app = defineApp();
+  app.use(stackAuthComponent);
+
+  export default app;
+  ```
+</Step>
+
+<Step title="Configure Convex client">
+  Set up your Convex client to use Stack Auth:
+
+  ```tsx
+  "use client";
+
+  import { stackClientApp } from "@/stack/client";
+  import { ConvexProvider, ConvexReactClient } from "convex/react";
+  import { ReactNode } from "react";
+
+  const convex = new ConvexReactClient(process.env.NEXT_PUBLIC_CONVEX_URL!);
+  convex.setAuth(stackClientApp.getConvexClientAuth({}));
+
+  export default function ConvexClientProvider({
+    children,
+  }: {
+    children: ReactNode;
+  }) {
+    return <ConvexProvider client={convex}>{children}</ConvexProvider>;
+  }
+  ```
+</Step>
+
+<Step title="Set environment variables">
+  Add the following to your `.env.local` file:
+
+  ```bash
+  NEXT_PUBLIC_STACK_PROJECT_ID=your-project-id
+  NEXT_PUBLIC_STACK_PUBLISHABLE_CLIENT_KEY=your-publishable-key
+  STACK_SECRET_SERVER_KEY=your-secret-key
+  NEXT_PUBLIC_CONVEX_URL=your-convex-url
+  ```
+</Step>
+</Steps>
+
+## Usage
+
+### Accessing user data in queries
+
+Use `getPartialUser` to access user information in Convex queries:
+
+```ts
+import { stackServerApp } from "../stack/server";
+import { query } from "./_generated/server";
+
+export const getUserInfo = query({
+  handler: async (ctx) => {
+    const user = await stackServerApp.getPartialUser({ from: "convex", ctx });
+
+    if (!user) {
+      return "The user is not logged in";
+    }
+
+    return "The user's name is: " + user.displayName;
+  },
+});
+```
+
+### Accessing user data in mutations
+
+Similarly, you can access user data in mutations:
+
+```ts
+import { mutation } from "./_generated/server";
+import { stackServerApp } from "../stack/server";
+import { v } from "convex/values";
+
+export const createPost = mutation({
+  args: {
+    title: v.string(),
+    content: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const user = await stackServerApp.getPartialUser({ from: "convex", ctx });
+
+    if (!user) {
+      throw new Error("User must be logged in to create a post");
+    }
+
+    return await ctx.db.insert("posts", {
+      title: args.title,
+      content: args.content,
+      authorId: user.id,
+      createdAt: Date.now(),
+    });
+  },
+});
+```
+
+### Accessing user data in actions
+
+For Convex actions, you can access the full user object and modify user data:
+
+```ts
+"use node"
+
+import { v } from "convex/values";
+import { stackServerApp } from "../stack/server";
+import { action } from "./_generated/server";
+
+export const updateUserMetadata = action({
+  args: {
+    testMetadata: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const partialUser = await stackServerApp.getPartialUser({ from: "convex", ctx });
+
+    if (!partialUser) {
+      return null;
+    }
+
+    const user = await stackServerApp.getUser(partialUser.id);
+
+    if (!user) {
+      return null;
+    }
+
+    await user.setClientReadOnlyMetadata({
+      test: args.testMetadata,
+    });
+  },
+});
+```
+
+### Using in client components
+
+Call your Convex queries and mutations from React components:
+
+```tsx
+"use client";
+
+import { useQuery, useMutation } from "convex/react";
+import { api } from "../convex/_generated/api";
+
+export default function MyComponent() {
+  const userInfo = useQuery(api.myFunctions.getUserInfo);
+  const createPost = useMutation(api.myFunctions.createPost);
+
+  return (
+    <div>
+      <p>{userInfo}</p>
+      <button
+        onClick={() => {
+          void createPost({
+            title: "My Post",
+            content: "Hello, world!",
+          });
+        }}
+      >
+        Create Post
+      </button>
+    </div>
+  );
+}
+```
+
+## HTTP Client Usage
+
+For server-side rendering or API routes, use the Convex HTTP client:
+
+```ts
+import { stackServerApp } from "@/stack/server";
+import { ConvexHttpClient } from "convex/browser";
+
+const convex = new ConvexHttpClient(process.env.NEXT_PUBLIC_CONVEX_URL!);
+convex.setAuth(await stackServerApp.getConvexHttpClientAuth({ tokenStore: requestObject }));
+
+// Now you can use the HTTP client to query Convex
+const result = await convex.query(api.myFunctions.getUserInfo);
+```
+
+## Resources
+
+- [Convex Documentation](https://docs.convex.dev)
+- [Stack Auth Documentation](https://docs.stack-auth.com)
+- [Example Convex Integration](https://github.com/stack-auth/stack/tree/main/examples/convex)

@@ -1,0 +1,362 @@
+---
+title: Grant Permissions
+description: Grant project and team permissions to users
+---
+
+# Grant Permissions
+
+Grant project-level or team-level permissions to users. Permissions control what actions users can perform.
+
+## Endpoints
+
+### Grant Project Permission
+
+```
+POST /api/v1/project-permissions/{user_id}/{permission_id}
+```
+
+Grant a project-level permission to a user.
+
+### Grant Team Permission
+
+```
+POST /api/v1/team-permissions/{team_id}/{user_id}/{permission_id}
+```
+
+Grant a team-level permission to a user within a specific team.
+
+## Authentication
+
+**Required:** Server API or Admin API
+
+<Warning>
+Client API cannot grant permissions. Use Server or Admin API only.
+</Warning>
+
+## Path Parameters
+
+### Project Permissions
+
+<ParamField path="user_id" type="string" required>
+  User ID to grant permission to (can be `me` with proper auth)
+</ParamField>
+
+<ParamField path="permission_id" type="string" required>
+  Permission definition ID to grant
+</ParamField>
+
+### Team Permissions
+
+<ParamField path="team_id" type="string" required>
+  Team ID to scope the permission to
+</ParamField>
+
+<ParamField path="user_id" type="string" required>
+  User ID to grant permission to
+</ParamField>
+
+<ParamField path="permission_id" type="string" required>
+  Permission definition ID to grant
+</ParamField>
+
+## Response
+
+Returns the granted permission object.
+
+### Project Permission Response
+
+<ResponseField name="id" type="string">
+  Permission definition ID
+</ResponseField>
+
+<ResponseField name="user_id" type="string">
+  User who received the permission
+</ResponseField>
+
+### Team Permission Response
+
+<ResponseField name="id" type="string">
+  Permission definition ID
+</ResponseField>
+
+<ResponseField name="team_id" type="string">
+  Team the permission is scoped to
+</ResponseField>
+
+<ResponseField name="user_id" type="string">
+  User who received the permission
+</ResponseField>
+
+## Example Requests
+
+### Grant Project Permission
+
+```bash
+curl -X POST https://api.stack-auth.com/api/v1/project-permissions/550e8400-e29b-41d4-a716-446655440000/admin \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Secret-Server-Key: your_secret_key" \
+  -H "X-Stack-Access-Type: server"
+```
+
+### Grant Team Permission
+
+```bash
+curl -X POST https://api.stack-auth.com/api/v1/team-permissions/cce084a3-28b7-418e-913e-c8ee6d802ea4/550e8400-e29b-41d4-a716-446655440000/\$update_team \
+  -H "X-Stack-Project-Id: your_project_id" \
+  -H "X-Stack-Secret-Server-Key: your_secret_key" \
+  -H "X-Stack-Access-Type: server"
+```
+
+## Example Responses
+
+### Project Permission Response
+
+```json
+{
+  "id": "admin",
+  "user_id": "550e8400-e29b-41d4-a716-446655440000"
+}
+```
+
+### Team Permission Response
+
+```json
+{
+  "id": "$update_team",
+  "team_id": "cce084a3-28b7-418e-913e-c8ee6d802ea4",
+  "user_id": "550e8400-e29b-41d4-a716-446655440000"
+}
+```
+
+## Error Responses
+
+### 400 Bad Request
+
+**Permission Already Granted**
+
+```json
+{
+  "code": "PERMISSION_ALREADY_GRANTED",
+  "message": "This permission is already granted to the user"
+}
+```
+
+### 404 Not Found
+
+**User Not Found**
+
+```json
+{
+  "code": "USER_NOT_FOUND",
+  "message": "User not found"
+}
+```
+
+**Team Not Found**
+
+```json
+{
+  "code": "TEAM_NOT_FOUND",
+  "message": "Team not found"
+}
+```
+
+**Permission Not Found**
+
+```json
+{
+  "code": "PERMISSION_NOT_FOUND",
+  "message": "Permission definition not found"
+}
+```
+
+**Not a Team Member**
+
+```json
+{
+  "code": "TEAM_MEMBERSHIP_REQUIRED",
+  "message": "User must be a member of the team to receive team permissions"
+}
+```
+
+## Built-in Team Permissions
+
+Stack Auth provides built-in team permissions:
+
+- `$update_team` - Update team settings and metadata
+- `$delete_team` - Delete the team
+- `$invite_members` - Invite new members to team
+- `$remove_members` - Remove members from team
+- `$manage_permissions` - Grant/revoke team permissions
+
+These are automatically created and prefixed with `$`.
+
+## Custom Permissions
+
+Define custom permissions in your dashboard:
+
+1. Navigate to **Permissions** → **Definitions**
+2. Click **Create Permission**
+3. Set permission ID (e.g., `read_analytics`)
+4. Configure hierarchy (optional)
+5. Save and use in API calls
+
+## Permission Hierarchy
+
+When granting a parent permission, child permissions are implicitly included:
+
+```
+admin (granted)
+  ├─ read_data (implicitly included)
+  ├─ write_data (implicitly included)
+  └─ delete_data (implicitly included)
+```
+
+Granting `admin` effectively grants all child permissions when checked recursively.
+
+## Idempotency
+
+Granting the same permission multiple times is idempotent:
+
+- First call: Creates the permission grant
+- Subsequent calls: Returns existing grant (may error depending on implementation)
+
+## Team Membership Requirement
+
+Before granting team permissions:
+
+1. User must be a team member
+2. Add user to team first if needed:
+   ```bash
+   POST /api/v1/team-memberships
+   ```
+3. Then grant team permissions
+
+## Default Permissions
+
+Configure default permissions in project settings:
+
+- **New Users**: Automatically granted on signup
+- **Team Creators**: Granted when creating a team
+- **Team Members**: Granted when joining a team
+
+## Use Cases
+
+### Make User Admin
+
+```bash
+POST /api/v1/project-permissions/550e8400-e29b-41d4-a716-446655440000/admin
+```
+
+### Grant Team Owner Permissions
+
+```bash
+# Grant all team management permissions
+for permission in $update_team $delete_team $invite_members $manage_permissions; do
+  curl -X POST \
+    "https://api.stack-auth.com/api/v1/team-permissions/$TEAM_ID/$USER_ID/$permission" \
+    -H "X-Stack-Project-Id: $PROJECT_ID" \
+    -H "X-Stack-Secret-Server-Key: $SECRET_KEY" \
+    -H "X-Stack-Access-Type: server"
+done
+```
+
+### Role Assignment
+
+```javascript
+const assignRole = async (userId, role) => {
+  const rolePermissions = {
+    admin: ['admin'],
+    editor: ['read_content', 'write_content'],
+    viewer: ['read_content']
+  };
+  
+  for (const permission of rolePermissions[role]) {
+    await grantProjectPermission(userId, permission);
+  }
+};
+```
+
+### Temporary Access
+
+```javascript
+// Grant permission
+await grantProjectPermission(userId, 'temporary_access');
+
+// Revoke after 24 hours
+setTimeout(async () => {
+  await revokeProjectPermission(userId, 'temporary_access');
+}, 24 * 60 * 60 * 1000);
+```
+
+## Bulk Permission Grants
+
+```javascript
+const grantMultiplePermissions = async (userId, permissionIds) => {
+  const promises = permissionIds.map(permissionId =>
+    fetch(
+      `https://api.stack-auth.com/api/v1/project-permissions/${userId}/${permissionId}`,
+      {
+        method: 'POST',
+        headers: {
+          'X-Stack-Project-Id': projectId,
+          'X-Stack-Secret-Server-Key': secretKey,
+          'X-Stack-Access-Type': 'server'
+        }
+      }
+    )
+  );
+  
+  await Promise.all(promises);
+};
+
+// Usage
+await grantMultiplePermissions(userId, [
+  'read_analytics',
+  'write_content',
+  'manage_team'
+]);
+```
+
+## Webhooks
+
+Granting permissions triggers webhook events:
+
+**Project Permission Created**
+```json
+{
+  "event": "project_permission.created",
+  "data": {
+    "id": "admin",
+    "user_id": "550e8400-e29b-41d4-a716-446655440000"
+  }
+}
+```
+
+**Team Permission Created**
+```json
+{
+  "event": "team_permission.created",
+  "data": {
+    "id": "$update_team",
+    "team_id": "cce084a3-28b7-418e-913e-c8ee6d802ea4",
+    "user_id": "550e8400-e29b-41d4-a716-446655440000"
+  }
+}
+```
+
+## Best Practices
+
+1. **Principle of Least Privilege**: Grant minimum necessary permissions
+2. **Use Hierarchies**: Leverage permission inheritance for easier management
+3. **Audit Grants**: Log all permission grants for security auditing
+4. **Regular Reviews**: Periodically review and revoke unused permissions
+5. **Team Scoping**: Prefer team permissions over project permissions when possible
+6. **Documentation**: Document what each permission allows
+
+## Related Endpoints
+
+- [Check Permissions](/api/permissions/check) - Verify user permissions
+- [Revoke Permission](/api/permissions/revoke) - Remove permissions
+- [Get User](/api/users/get) - View user details
+- [Get Team](/api/teams/get) - View team details

@@ -1,0 +1,568 @@
+---
+title: Multi-Factor Authentication
+description: Add an extra layer of security with time-based one-time passwords (TOTP) using authenticator apps
+---
+
+Multi-factor authentication (MFA) adds an extra layer of security by requiring users to provide a time-based one-time password (TOTP) from an authenticator app in addition to their primary authentication method.
+
+## Features
+
+- TOTP-based MFA using RFC 6238
+- Compatible with authenticator apps (Google Authenticator, Authy, 1Password, etc.)
+- QR code enrollment
+- Backup codes for account recovery
+- Optional or required MFA per user
+- 30-second time windows
+- 6-digit codes
+
+## How MFA Works
+
+<Steps>
+  <Step title="User Enrollment">
+    User enables MFA in their account settings and scans a QR code with their authenticator app.
+  </Step>
+  
+  <Step title="Secret Storage">
+    A shared secret is generated and stored in both the authenticator app and Stack Auth's database.
+  </Step>
+  
+  <Step title="Primary Authentication">
+    User signs in with their primary method (password, OAuth, magic link, or passkey).
+  </Step>
+  
+  <Step title="MFA Challenge">
+    If MFA is enabled, Stack Auth returns an MFA_REQUIRED error with an attempt code.
+  </Step>
+  
+  <Step title="TOTP Verification">
+    User enters the 6-digit code from their authenticator app.
+  </Step>
+  
+  <Step title="Token Issuance">
+    After successful TOTP verification, Stack Auth issues access and refresh tokens.
+  </Step>
+</Steps>
+
+## Configuration
+
+<Steps>
+  <Step title="Enable MFA">
+    In the Stack Auth dashboard, navigate to Authentication > Multi-Factor and enable MFA for your project.
+  </Step>
+  
+  <Step title="Configure Requirements">
+    Choose whether MFA is:
+    - Optional (users can enable it)
+    - Required for all users
+    - Required for specific roles/permissions
+  </Step>
+</Steps>
+
+## Enable MFA for User
+
+### Client-Side Implementation
+
+```tsx
+import { useUser } from "@stackframe/stack";
+import { useState } from "react";
+import QRCode from "qrcode";
+
+function EnableMFA() {
+  const user = useUser({ or: "redirect" });
+  const [qrCode, setQrCode] = useState("");
+  const [secret, setSecret] = useState("");
+  const [code, setCode] = useState("");
+  const [step, setStep] = useState<"setup" | "verify">("setup");
+
+  const setupMFA = async () => {
+    const mfaData = await user.setupMFA();
+    
+    // Generate QR code from the otpauth URL
+    const qrDataUrl = await QRCode.toDataURL(mfaData.totpUri);
+    setQrCode(qrDataUrl);
+    setSecret(mfaData.secret);
+    setStep("verify");
+  };
+
+  const verifyAndEnable = async () => {
+    try {
+      await user.enableMFA(code);
+      alert("MFA enabled successfully!");
+    } catch (error) {
+      alert("Invalid code. Please try again.");
+    }
+  };
+
+  if (user.hasMFAEnabled) {
+    return <p>MFA is already enabled for your account</p>;
+  }
+
+  if (step === "setup") {
+    return (
+      <button onClick={setupMFA}>
+        Enable Multi-Factor Authentication
+      </button>
+    );
+  }
+
+  return (
+    <div>
+      <h3>Scan this QR code with your authenticator app</h3>
+      <img src={qrCode} alt="QR Code" />
+      <p>Or enter this secret manually: <code>{secret}</code></p>
+      
+      <input
+        type="text"
+        value={code}
+        onChange={(e) => setCode(e.target.value)}
+        placeholder="Enter 6-digit code"
+        maxLength={6}
+      />
+      <button onClick={verifyAndEnable}>Verify and Enable</button>
+    </div>
+  );
+}
+```
+
+## MFA Sign-In Flow
+
+When a user with MFA enabled signs in:
+
+### Handling MFA Required Error
+
+```tsx
+import { useStackApp } from "@stackframe/stack";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+
+function SignIn() {
+  const app = useStackApp();
+  const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [mfaRequired, setMfaRequired] = useState(false);
+  const [attemptCode, setAttemptCode] = useState("");
+  const [totpCode, setTotpCode] = useState("");
+
+  const handleSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    try {
+      await app.signInWithPassword({ email, password });
+      router.push("/dashboard");
+    } catch (error: any) {
+      if (error.code === "MULTI_FACTOR_AUTHENTICATION_REQUIRED") {
+        setMfaRequired(true);
+        setAttemptCode(error.attemptCode);
+      } else {
+        alert("Sign in failed: " + error.message);
+      }
+    }
+  };
+
+  const handleMFAVerification = async (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    try {
+      await app.verifyMFA({
+        attemptCode,
+        totpCode
+      });
+      router.push("/dashboard");
+    } catch (error: any) {
+      alert("Invalid code. Please try again.");
+    }
+  };
+
+  if (mfaRequired) {
+    return (
+      <form onSubmit={handleMFAVerification}>
+        <h2>Enter Authenticator Code</h2>
+        <p>Open your authenticator app and enter the 6-digit code.</p>
+        <input
+          type="text"
+          value={totpCode}
+          onChange={(e) => setTotpCode(e.target.value)}
+          placeholder="000000"
+          maxLength={6}
+          autoComplete="one-time-code"
+          required
+        />
+        <button type="submit">Verify</button>
+      </form>
+    );
+  }
+
+  return (
+    <form onSubmit={handleSignIn}>
+      <h2>Sign In</h2>
+      <input
+        type="email"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        placeholder="Email"
+        required
+      />
+      <input
+        type="password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        placeholder="Password"
+        required
+      />
+      <button type="submit">Sign In</button>
+    </form>
+  );
+}
+```
+
+### MFA Verification API
+
+```tsx
+POST /api/v1/auth/mfa/sign-in
+Content-Type: application/json
+x-stack-publishable-client-key: your_publishable_key
+
+{
+  "code": "mfa_attempt_code_from_error",
+  "type": "totp",
+  "totp": "123456"
+}
+```
+
+**Response:**
+
+```json
+{
+  "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "user_id": "user_1234567890",
+  "is_new_user": false
+}
+```
+
+## TOTP Implementation
+
+Stack Auth uses the Oslo TOTP library for TOTP generation and verification:
+
+```tsx
+import { verifyTOTP } from "@oslojs/otp";
+
+// From mfa/sign-in/verification-code-handler.tsx
+const totpSecret = user.totpSecret;
+const isTotpValid = verifyTOTP(totpSecret, 30, 6, body.totp);
+
+if (!isTotpValid) {
+  throw new KnownErrors.InvalidTotpCode();
+}
+```
+
+Parameters:
+- **Secret**: Shared secret between server and authenticator
+- **Period**: 30 seconds (standard TOTP window)
+- **Digits**: 6-digit codes
+- **Code**: User-provided TOTP from authenticator app
+
+## MFA Attempt Flow
+
+When MFA is required, Stack Auth creates a temporary attempt code:
+
+```tsx
+// From the source code
+export async function createMfaRequiredError(options: {
+  project: Omit<ProjectsCrud["Admin"]["Read"], "config">,
+  branchId: string,
+  isNewUser: boolean,
+  userId: string
+}) {
+  const attemptCode = await mfaVerificationCodeHandler.createCode({
+    expiresInMs: 1000 * 60 * 5, // 5 minutes
+    project: options.project,
+    branchId: options.branchId,
+    data: {
+      user_id: options.userId,
+      is_new_user: options.isNewUser,
+    },
+    method: {},
+    callbackUrl: undefined,
+  });
+  
+  return new KnownErrors.MultiFactorAuthenticationRequired(attemptCode.code);
+}
+```
+
+The attempt code:
+- Expires after 5 minutes
+- Contains the user ID and new user status
+- Can only be used once
+- Links the primary auth to the MFA verification
+
+## Disable MFA
+
+Allow users to disable MFA from their account settings:
+
+```tsx
+import { useUser } from "@stackframe/stack";
+import { useState } from "react";
+
+function DisableMFA() {
+  const user = useUser({ or: "redirect" });
+  const [password, setPassword] = useState("");
+
+  const handleDisable = async () => {
+    try {
+      await user.disableMFA({ password });
+      alert("MFA has been disabled");
+    } catch (error) {
+      alert("Failed to disable MFA. Check your password.");
+    }
+  };
+
+  if (!user.hasMFAEnabled) {
+    return <p>MFA is not enabled for your account</p>;
+  }
+
+  return (
+    <div>
+      <h3>Disable Multi-Factor Authentication</h3>
+      <p>This will make your account less secure.</p>
+      <input
+        type="password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        placeholder="Confirm your password"
+      />
+      <button onClick={handleDisable}>Disable MFA</button>
+    </div>
+  );
+}
+```
+
+## Check MFA Code
+
+Validate a TOTP code without consuming the attempt:
+
+```tsx
+POST /api/v1/auth/mfa/sign-in/check-code
+Content-Type: application/json
+x-stack-publishable-client-key: your_publishable_key
+
+{
+  "code": "mfa_attempt_code",
+  "type": "totp",
+  "totp": "123456"
+}
+```
+
+This is useful for providing real-time feedback in the UI.
+
+## Backup Codes
+
+Generate backup codes for account recovery:
+
+```tsx
+import { useUser } from "@stackframe/stack";
+import { useState } from "react";
+
+function BackupCodes() {
+  const user = useUser({ or: "redirect" });
+  const [codes, setCodes] = useState<string[]>([]);
+  const [password, setPassword] = useState("");
+
+  const generateCodes = async () => {
+    const backupCodes = await user.generateMFABackupCodes({ password });
+    setCodes(backupCodes);
+  };
+
+  if (codes.length > 0) {
+    return (
+      <div>
+        <h3>Save these backup codes in a safe place</h3>
+        <p>Each code can only be used once.</p>
+        <ul>
+          {codes.map((code, i) => (
+            <li key={i}><code>{code}</code></li>
+          ))}
+        </ul>
+        <button onClick={() => window.print()}>Print Codes</button>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <h3>Generate Backup Codes</h3>
+      <p>Use backup codes to sign in if you lose access to your authenticator app.</p>
+      <input
+        type="password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        placeholder="Confirm your password"
+      />
+      <button onClick={generateCodes}>Generate Codes</button>
+    </div>
+  );
+}
+```
+
+## Authenticator Apps
+
+Compatible authenticator apps:
+
+<CodeGroup>
+
+```tsx Google Authenticator
+// iOS: https://apps.apple.com/app/google-authenticator/id388497605
+// Android: https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2
+
+// QR code format:
+otpauth://totp/StackAuth:user@example.com?secret=JBSWY3DPEHPK3PXP&issuer=StackAuth
+```
+
+```tsx Authy
+// iOS: https://apps.apple.com/app/authy/id494168017
+// Android: https://play.google.com/store/apps/details?id=com.authy.authy
+
+// Supports cloud backup and multi-device sync
+```
+
+```tsx 1Password
+// Built into 1Password password manager
+// Automatically syncs across devices
+// Supports QR code scanning
+```
+
+```tsx Microsoft Authenticator
+// iOS: https://apps.apple.com/app/microsoft-authenticator/id983156458
+// Android: https://play.google.com/store/apps/details?id=com.azure.authenticator
+
+// Supports both TOTP and push notifications
+```
+
+</CodeGroup>
+
+## MFA with Different Auth Methods
+
+MFA works with all authentication methods:
+
+<CodeGroup>
+
+```tsx Password Sign-In
+try {
+  await app.signInWithPassword({ email, password });
+} catch (error) {
+  if (error.code === "MULTI_FACTOR_AUTHENTICATION_REQUIRED") {
+    // Handle MFA
+    handleMFA(error.attemptCode);
+  }
+}
+```
+
+```tsx OAuth Sign-In
+try {
+  await app.signInWithOAuth("google");
+} catch (error) {
+  if (error.code === "MULTI_FACTOR_AUTHENTICATION_REQUIRED") {
+    handleMFA(error.attemptCode);
+  }
+}
+```
+
+```tsx Magic Link Sign-In
+try {
+  await app.signInWithMagicLink({ code });
+} catch (error) {
+  if (error.code === "MULTI_FACTOR_AUTHENTICATION_REQUIRED") {
+    handleMFA(error.attemptCode);
+  }
+}
+```
+
+```tsx Passkey Sign-In
+try {
+  await app.signInWithPasskey();
+} catch (error) {
+  if (error.code === "MULTI_FACTOR_AUTHENTICATION_REQUIRED") {
+    handleMFA(error.attemptCode);
+  }
+}
+```
+
+</CodeGroup>
+
+## Error Handling
+
+<CodeGroup>
+
+```tsx Invalid TOTP
+try {
+  await app.verifyMFA({ attemptCode, totpCode });
+} catch (error) {
+  if (error.code === "INVALID_TOTP_CODE") {
+    console.log("Invalid or expired TOTP code");
+  }
+}
+```
+
+```tsx MFA Required
+try {
+  await app.signInWithPassword({ email, password });
+} catch (error) {
+  if (error.code === "MULTI_FACTOR_AUTHENTICATION_REQUIRED") {
+    const attemptCode = error.attemptCode;
+    // Redirect to MFA page
+  }
+}
+```
+
+```tsx No TOTP Secret
+try {
+  await user.disableMFA();
+} catch (error) {
+  if (error.code === "USER_DOES_NOT_HAVE_TOTP_SECRET") {
+    console.log("MFA is not enabled for this user");
+  }
+}
+```
+
+</CodeGroup>
+
+## Security Considerations
+
+### Time Synchronization
+
+TOTP relies on synchronized clocks between server and client. Stack Auth uses:
+- 30-second time windows
+- Tolerance for ±1 time window (allows for slight clock drift)
+
+### Secret Storage
+
+TOTP secrets are:
+- Generated using cryptographically secure random number generators
+- Stored encrypted in the database
+- Never transmitted after initial setup (except in QR code)
+
+### Rate Limiting
+
+Implement rate limiting on MFA verification:
+- Limit attempts per attempt code
+- Exponential backoff after failed attempts
+- Account lockout after too many failures
+
+## Best Practices
+
+1. **Clear instructions** - Guide users through the setup process with screenshots
+2. **Backup codes** - Always provide backup codes during MFA enrollment
+3. **Recovery flow** - Implement account recovery for users who lose their authenticator
+4. **Optional by default** - Make MFA optional unless security requirements dictate otherwise
+5. **Test thoroughly** - Test with multiple authenticator apps
+6. **Grace period** - Consider a grace period after enabling MFA before enforcing it
+7. **Re-authentication** - Require password confirmation before disabling MFA
+8. **Remember device** - Consider "trust this device" functionality for better UX
+
+## API Reference
+
+Key endpoints for MFA:
+
+- `POST /api/v1/auth/mfa/sign-in` - Verify TOTP and complete sign-in
+- `POST /api/v1/auth/mfa/sign-in/check-code` - Validate TOTP without consuming attempt
