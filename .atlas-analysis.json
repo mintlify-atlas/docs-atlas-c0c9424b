@@ -1,0 +1,211 @@
+{
+  "projectType": "framework",
+  "projectName": "Stack Auth",
+  "projectDescription": "Open-source authentication and user management platform with managed service option",
+  "theme": "palm",
+  "primaryColor": "#6366f1",
+  "lightColor": "#818cf8",
+  "darkColor": "#4f46e5",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "installation"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/authentication",
+              "concepts/authorization",
+              "concepts/teams",
+              "concepts/session-management"
+            ]
+          },
+          {
+            "group": "Authentication",
+            "pages": [
+              "auth/oauth",
+              "auth/password",
+              "auth/magic-link",
+              "auth/passkeys",
+              "auth/mfa",
+              "auth/m2m"
+            ]
+          },
+          {
+            "group": "Components",
+            "pages": [
+              "components/sign-in",
+              "components/sign-up",
+              "components/account-settings",
+              "components/user-button",
+              "components/team-switcher"
+            ]
+          },
+          {
+            "group": "User Management",
+            "pages": [
+              "users/overview",
+              "users/profile",
+              "users/permissions",
+              "users/impersonation"
+            ]
+          },
+          {
+            "group": "Teams & Organizations",
+            "pages": [
+              "teams/overview",
+              "teams/invitations",
+              "teams/roles",
+              "teams/permissions"
+            ]
+          },
+          {
+            "group": "Integrations",
+            "pages": [
+              "integrations/convex",
+              "integrations/supabase",
+              "integrations/stripe"
+            ]
+          },
+          {
+            "group": "Advanced",
+            "pages": [
+              "advanced/webhooks",
+              "advanced/emails",
+              "advanced/oauth-connections",
+              "advanced/analytics",
+              "advanced/self-hosting"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Overview",
+            "pages": [
+              "api/overview",
+              "api/authentication"
+            ]
+          },
+          {
+            "group": "Auth Endpoints",
+            "pages": [
+              "api/auth/sign-in",
+              "api/auth/sign-up",
+              "api/auth/sign-out",
+              "api/auth/oauth",
+              "api/auth/magic-link",
+              "api/auth/mfa"
+            ]
+          },
+          {
+            "group": "Users",
+            "pages": [
+              "api/users/list",
+              "api/users/get",
+              "api/users/create",
+              "api/users/update",
+              "api/users/delete"
+            ]
+          },
+          {
+            "group": "Teams",
+            "pages": [
+              "api/teams/list",
+              "api/teams/get",
+              "api/teams/create",
+              "api/teams/update",
+              "api/teams/delete"
+            ]
+          },
+          {
+            "group": "Permissions",
+            "pages": [
+              "api/permissions/check",
+              "api/permissions/grant",
+              "api/permissions/revoke"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "SDK Reference",
+        "groups": [
+          {
+            "group": "Next.js",
+            "pages": [
+              "sdk/nextjs/overview",
+              "sdk/nextjs/stackapp",
+              "sdk/nextjs/server-actions",
+              "sdk/nextjs/middleware"
+            ]
+          },
+          {
+            "group": "React",
+            "pages": [
+              "sdk/react/overview",
+              "sdk/react/hooks",
+              "sdk/react/components"
+            ]
+          },
+          {
+            "group": "JavaScript",
+            "pages": [
+              "sdk/js/overview",
+              "sdk/js/client",
+              "sdk/js/methods"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Pre-built authentication components (SignIn, SignUp, AccountSettings)",
+    "OAuth, password, magic link, and passkey authentication",
+    "Multi-tenancy and team management",
+    "Role-based access control (RBAC)",
+    "User dashboard for managing users",
+    "OAuth connection management for third-party APIs",
+    "Webhooks and event notifications",
+    "Automatic transactional emails",
+    "Session and JWT handling",
+    "Machine-to-machine authentication",
+    "User impersonation for debugging",
+    "Next.js, React, and JavaScript SDKs",
+    "Self-hosting option with managed service"
+  ],
+  "publicApiSurface": [
+    "StackApp - Main SDK client",
+    "StackProvider - React context provider",
+    "SignIn - Sign-in component",
+    "SignUp - Sign-up component",
+    "AccountSettings - Account settings component",
+    "UserButton - User menu button component",
+    "TeamSwitcher - Team selection component",
+    "SelectedTeamSwitcher - Currently selected team display",
+    "useStackApp() - Hook to access Stack client",
+    "useUser() - Hook to access current user",
+    "StackHandler - Next.js route handler",
+    "POST /api/latest/auth/oauth/authorize/:provider - OAuth authorization",
+    "POST /api/latest/auth/otp/send-sign-in-code - Send magic link",
+    "POST /api/latest/auth/mfa/sign-in - Multi-factor authentication",
+    "GET /api/latest/users - List users",
+    "POST /api/latest/users - Create user",
+    "GET /api/latest/teams - List teams",
+    "POST /api/latest/teams - Create team",
+    "POST /api/latest/team-invitations - Invite team member",
+    "GET /api/latest/oauth-providers - List OAuth providers",
+    "POST /api/latest/webhooks - Configure webhooks"
+  ]
+}
